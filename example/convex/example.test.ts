@@ -1,7 +1,8 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, components } from "./_generated/api";
 import schema from "./schema";
+import { Suppression } from "../../src/client";
 import { register } from "../../src/test";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -610,5 +611,70 @@ describe("suppression — size limits through the client (UTF-8 bytes)", () => {
     await expect(record("x".repeat(16377))).rejects.toEqual(invalid("proof"));
     // 16386 bytes but only 8197 characters of JSON: a character count would pass it.
     await expect(record("é".repeat(8189))).rejects.toEqual(invalid("proof"));
+  });
+});
+
+describe("suppression — a proofValidator error from recordOptIn is a rejected promise", () => {
+  const rejectAll = () =>
+    new Suppression<{ ip: string }>(components.suppression, {
+      proofValidator: () => {
+        throw new Error("invalid proof");
+      },
+    });
+  const opts = { listKey: "news", source: "form", proof: { ip: "1.1.1.1" } };
+
+  test("the call does not throw synchronously; it returns a promise that rejects", async () => {
+    const t = setup();
+    await t.mutation(async (ctx) => {
+      let pending: Promise<null> | undefined;
+      expect(() => {
+        pending = rejectAll().recordOptIn(ctx, "c_sync", opts);
+      }).not.toThrow();
+      expect(pending).toBeInstanceOf(Promise);
+      await expect(pending).rejects.toThrow("invalid proof");
+    });
+  });
+
+  test("await inside try/catch catches it", async () => {
+    const t = setup();
+    const caught = await t.mutation(async (ctx) => {
+      try {
+        await rejectAll().recordOptIn(ctx, "c_try", opts);
+        return null;
+      } catch (error) {
+        return (error as Error).message;
+      }
+    });
+    expect(caught).toBe("invalid proof");
+  });
+
+  test(".catch() on the returned promise catches it", async () => {
+    const t = setup();
+    const caught = await t.mutation((ctx) =>
+      rejectAll()
+        .recordOptIn(ctx, "c_catch", opts)
+        .then(
+          () => null,
+          (error: unknown) => (error as Error).message,
+        )
+        .catch(() => "unreachable"),
+    );
+    expect(caught).toBe("invalid proof");
+    const viaCatch = await t.mutation((ctx) =>
+      rejectAll()
+        .recordOptIn(ctx, "c_catch", opts)
+        .catch((error: unknown) => (error as Error).message),
+    );
+    expect(viaCatch).toBe("invalid proof");
+  });
+
+  test("nothing is written when the validator rejects", async () => {
+    const t = setup();
+    await t.mutation(async (ctx) => {
+      await expect(rejectAll().recordOptIn(ctx, "c_none", opts)).rejects.toThrow();
+    });
+    expect(
+      await t.query(api.example.getOptInProof, { contactHash: "c_none", listKey: "news" }),
+    ).toBeNull();
   });
 });

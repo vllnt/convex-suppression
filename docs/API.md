@@ -65,12 +65,11 @@ a fallback for a named list.
 `proof` passed to `recordOptIn` (before the write, and the return value is what
 is stored) and over the `proof` returned by `getOptInProof`. It is skipped when
 `proof` is `undefined`. It must return the typed value or throw; the thrown
-error reaches your caller unchanged. `recordOptIn` is not an `async` function,
-so its parser error is a synchronous throw, not a rejected promise: a try/catch
-around the call catches it (with or without `await`), and a `.catch()` on the
-returned promise never runs. `getOptInProof` rejects its promise instead.
-Without `proofValidator`, `proof` is passed through unchecked. `isEligible`
-never runs it.
+error reaches your caller unchanged, as a rejected promise from both
+`recordOptIn` (nothing is written) and `getOptInProof`. Neither method throws
+synchronously, so `await` in a try/catch or `.catch()` on the returned promise
+catches it. Without `proofValidator`, `proof` is passed through unchecked.
+`isEligible` never runs it.
 
 ### `suppress`
 
@@ -265,9 +264,9 @@ Other failures are not component error codes:
 - An argument of the wrong type, or a `reason` outside
   [`SuppressionReason`](#suppressionreason), fails Convex argument validation
   before the handler runs.
-- A `proof` rejected by `proofValidator` throws your parser's own error, in the
-  client: synchronously from the `recordOptIn` call (nothing is written), or as
-  a rejected promise from `getOptInProof`.
+- A `proof` rejected by `proofValidator` rejects with your parser's own error,
+  in the client: from `recordOptIn` (nothing is written) and from
+  `getOptInProof`.
 
 Everything else is total: a missing entry or proof is `null` or `false`,
 `unsuppress` of an unknown entry returns `false`, and a repeated `suppress` or

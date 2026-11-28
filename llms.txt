@@ -31,8 +31,10 @@ code is `ConvexError` `data.code` `INVALID_ARGUMENT` (with `data.field`), thrown
 by `suppress` and `recordOptIn` for an empty `contactHash`, `channel`, `listKey`
 or `source`, for one of those keys over 256 UTF-8 bytes, and for a `proof` over
 16384 UTF-8 bytes of its JSON form (`data.field` `proof`). Rows stored earlier
-with longer keys stay readable; `unsuppress` still removes them. `proofValidator` is a host parser `(unknown) => TProof` (not
-`v.*.parse`), run on write and on read. There is no TTL, cron, listing, export
+with longer keys stay readable; `unsuppress` still removes them.
+`proofValidator` is a host parser `(unknown) => TProof` (not `v.*.parse`), run
+on write and on read; its error rejects the promise of `recordOptIn` (nothing
+written) or `getOptInProof`. There is no TTL, cron, listing, export
 or proof deletion, no auth (the host authorizes every call) and no React entry.
 Mount it more than once (`app.use(suppression, { name })`) for separate lists.
 Not a legal-compliance guarantee.

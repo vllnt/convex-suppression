@@ -222,8 +222,11 @@ export class Suppression<TProof = unknown> {
    * pass a reference. An empty or longer key, or a larger proof, throws
    * `ConvexError({ code: "INVALID_ARGUMENT", field })` (`field` is the key name or
    * `"proof"`) and writes nothing.
+   *
+   * A `proofValidator` error rejects the returned promise (nothing is written);
+   * the call itself never throws synchronously.
    */
-  recordOptIn(
+  async recordOptIn(
     ctx: RunMutationCtx,
     contactHash: string,
     opts: RecordOptInOptions<TProof>,
