@@ -157,6 +157,11 @@ export class Suppression<TProof = unknown> {
    * `opts.channel` scopes the suppression to one channel; omit it for a global
    * (all-channel) suppression. Idempotent on `(contactHash, channel)`. `reason` is
    * recorded for audit.
+   *
+   * `contactHash` and `opts.channel` are each at most 256 UTF-8 bytes (pass a short
+   * fixed-length hash such as a hex SHA-256). An empty or longer key throws
+   * `ConvexError({ code: "INVALID_ARGUMENT", field })` and writes nothing, also for
+   * a longer key stored by an earlier version (remove that row with `unsuppress`).
    */
   suppress(
     ctx: RunMutationCtx,
@@ -174,7 +179,9 @@ export class Suppression<TProof = unknown> {
   /**
    * Remove a `(contactHash, channel)` from the do-not-contact list (a rare,
    * audited re-subscribe). Omit `channel` to clear the global entry. Returns `true`
-   * if an entry was removed, `false` if none matched.
+   * if an entry was removed, `false` if none matched. Keys are not size-checked,
+   * so a row stored by an earlier version with a key over 256 UTF-8 bytes can
+   * still be removed.
    */
   unsuppress(
     ctx: RunMutationCtx,
@@ -208,6 +215,13 @@ export class Suppression<TProof = unknown> {
    * a confirmed opt-in. `opts.listKey` scopes the proof to one list; omit it for a
    * global opt-in. `opts.proof` is opaque host evidence validated against
    * `proofValidator` before storage. Idempotent on `(contactHash, listKey)`.
+   *
+   * `contactHash`, `opts.listKey` and `opts.source` are each at most 256 UTF-8
+   * bytes, and `opts.proof` is at most 16384 UTF-8 bytes of its JSON form
+   * (`JSON.stringify(convexToJson(proof))`); store large evidence in the host and
+   * pass a reference. An empty or longer key, or a larger proof, throws
+   * `ConvexError({ code: "INVALID_ARGUMENT", field })` (`field` is the key name or
+   * `"proof"`) and writes nothing.
    */
   recordOptIn(
     ctx: RunMutationCtx,

@@ -89,7 +89,10 @@ replaces its `reason` and refreshes `createdAt` instead of inserting a second
 row, so a replayed bounce or complaint webhook never adds rows.
 
 Throws `INVALID_ARGUMENT` with `field` `contactHash` or `channel` when that
-value is `""`.
+value is `""` or longer than 256 UTF-8 bytes (bytes, not characters: `"é"` is
+2 bytes). Pass a short fixed-length hash such as a hex SHA-256 (64 bytes). An
+entry stored by an earlier version with a longer key stays readable, but
+`suppress` on it throws and leaves it unchanged; remove it with `unsuppress`.
 
 ### `unsuppress`
 
@@ -99,7 +102,9 @@ Removes the exact `(contactHash, channel)` entry. Omit `channel` to remove the
 global entry. Removing the global entry leaves channel entries, and removing a
 channel entry leaves the global one. Returns `true` if an entry was removed and
 `false` if none matched (including an empty `contactHash`); it never throws
-`INVALID_ARGUMENT`. Opt-in proofs are not touched.
+`INVALID_ARGUMENT`. Keys are not size-checked, so it also removes an entry stored
+by an earlier version with a key over 256 UTF-8 bytes. Opt-in proofs are not
+touched.
 
 ### `isSuppressed`
 
@@ -133,10 +138,15 @@ latest proof, not a history. Recording again without `proof` removes the stored
 proof. It does not remove any suppression.
 
 `proof` is stored as any Convex value (`v.any()` in the component), so it must
-be a Convex-serializable value and counts toward the 1 MiB document limit.
+be a Convex-serializable value. It is limited to 16384 UTF-8 bytes of its JSON
+form (`JSON.stringify(convexToJson(proof))`); store large evidence in your app
+and pass a reference.
 
 Throws `INVALID_ARGUMENT` with `field` `contactHash`, `listKey` or `source` when
-that value is `""`.
+that value is `""` or longer than 256 UTF-8 bytes, and with `field` `proof` when
+`proof` is over 16384 UTF-8 bytes of its JSON form. A proof stored by an earlier
+version with a longer key stays readable through `getOptInProof`, but
+`recordOptIn` on that key throws and leaves it unchanged.
 
 ### `getOptInProof`
 
@@ -179,12 +189,14 @@ sentinel when omitted) and `requireOptIn` (default `false`).
 
 ### `SuppressOptions`
 
-`{ channel?: string }`. Omit `channel` for a global entry.
+`{ channel?: string }`. Omit `channel` for a global entry; `channel` is at most
+256 UTF-8 bytes.
 
 ### `RecordOptInOptions`
 
 `{ listKey?: string; source: string; proof?: TProof }`. Omit `listKey` for a
-global opt-in; `source` must not be `""`.
+global opt-in; `source` must not be `""`. Each key is at most 256 UTF-8 bytes
+and `proof` at most 16384 UTF-8 bytes of its JSON form.
 
 ### `IsEligibleOptions`
 
@@ -244,9 +256,9 @@ component, as used by the host's generated `components.suppression`.
 The component throws one coded error, a `ConvexError` with `data` of the form
 `{ code, field }`:
 
-| Code               | Thrown by                 | When                                                                                                                        |
-| ------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID_ARGUMENT` | `suppress`, `recordOptIn` | `field` is the empty string: `contactHash` or `channel` (`suppress`); `contactHash`, `listKey` or `source` (`recordOptIn`). |
+| Code               | Thrown by                 | When                                                                                                                                                                                                                         |
+| ------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID_ARGUMENT` | `suppress`, `recordOptIn` | `field` is empty or longer than 256 UTF-8 bytes: `contactHash` or `channel` (`suppress`); `contactHash`, `listKey` or `source` (`recordOptIn`). Or `field` is `proof`, over 16384 UTF-8 bytes of its JSON form (`recordOptIn`). |
 
 Other failures are not component error codes:
 
@@ -268,7 +280,7 @@ Everything else is total: a missing entry or proof is `null` or `false`,
 ## Key matching
 
 `contactHash`, `channel` and `listKey` are matched exactly (case- and
-whitespace-sensitive). The component does no normalization, trimming or
+whitespace-sensitive), and each written key is at most 256 UTF-8 bytes. The component does no normalization, trimming or
 plus-address folding. Normalize and hash contacts the same way everywhere, and
 use one spelling per channel and list (always `"email"`, never `"Email"`).
 

@@ -527,53 +527,88 @@ describe("suppression — empty keys are rejected (fail closed)", () => {
   });
 });
 
-describe("suppression — oversized input is rejected", () => {
+describe("suppression — size limits through the client (UTF-8 bytes)", () => {
   const invalid = (field: string) =>
     expect.objectContaining({ data: { code: "INVALID_ARGUMENT", field } });
+  // 256 UTF-8 bytes each; "é" is 2 bytes, so 128 of them are 128 characters.
+  const atLimit = ["a".repeat(256), "é".repeat(128)];
+  // 257 and 258 bytes; "é" × 129 is only 129 characters.
+  const overLimit = ["a".repeat(257), "é".repeat(129)];
 
-  test("keys over 256 characters are rejected; 256 is accepted", async () => {
+  test("suppress: contactHash and channel pass at 256 bytes, throw at 257+", async () => {
     const t = setup();
-    await expect(
-      t.mutation(api.example.suppress, { contactHash: "h".repeat(257), reason: "manual" }),
-    ).rejects.toEqual(invalid("contactHash"));
-    await expect(
-      t.mutation(api.example.recordOptIn, {
-        contactHash: "h",
-        listKey: "l".repeat(257),
-        source: "form",
-      }),
-    ).rejects.toEqual(invalid("listKey"));
-    await t.mutation(api.example.suppress, {
-      contactHash: "h".repeat(256),
-      channel: "c".repeat(256),
-      reason: "manual",
-    });
-    expect(
-      await t.query(api.example.isSuppressed, {
-        contactHash: "h".repeat(256),
-        channel: "c".repeat(256),
-      }),
-    ).not.toBeNull();
+    for (const key of atLimit) {
+      await t.mutation(api.example.suppress, {
+        contactHash: key,
+        channel: key,
+        reason: "manual",
+      });
+      expect(
+        await t.query(api.example.isEligible, { contactHash: key, channel: key }),
+      ).toBe(false);
+    }
+    for (const key of overLimit) {
+      await expect(
+        t.mutation(api.example.suppress, { contactHash: key, reason: "manual" }),
+      ).rejects.toEqual(invalid("contactHash"));
+      await expect(
+        t.mutation(api.example.suppress, {
+          contactHash: "h",
+          channel: key,
+          reason: "manual",
+        }),
+      ).rejects.toEqual(invalid("channel"));
+    }
+    expect(await t.query(api.example.isSuppressed, { contactHash: "h" })).toBeNull();
   });
 
-  test("an opt-in proof over 16 KiB of JSON is rejected", async () => {
+  test("recordOptIn: contactHash, listKey and source pass at 256 bytes, throw at 257+", async () => {
     const t = setup();
-    await expect(
+    for (const key of atLimit) {
+      await t.mutation(api.example.recordOptIn, {
+        contactHash: key,
+        listKey: key,
+        source: key,
+      });
+      expect(
+        (await t.query(api.example.getOptInProof, { contactHash: key, listKey: key }))
+          ?.source,
+      ).toBe(key);
+    }
+    for (const key of overLimit) {
+      for (const field of ["contactHash", "listKey", "source"] as const) {
+        await expect(
+          t.mutation(api.example.recordOptIn, {
+            contactHash: "h",
+            listKey: "news",
+            source: "form",
+            [field]: key,
+          }),
+        ).rejects.toEqual(invalid(field));
+      }
+    }
+    expect(
+      await t.query(api.example.getOptInProof, { contactHash: "h", listKey: "news" }),
+    ).toBeNull();
+  });
+
+  test("recordOptIn: proof passes at 16384 JSON bytes, throws at 16385+", async () => {
+    const t = setup();
+    // {"p":"…"} is 8 bytes of JSON around the string.
+    const record = (p: string) =>
       t.mutation(api.example.recordOptIn, {
         contactHash: "h",
         listKey: "news",
         source: "form",
-        proof: { blob: "x".repeat(16384) },
-      }),
-    ).rejects.toEqual(invalid("proof"));
-    await t.mutation(api.example.recordOptIn, {
-      contactHash: "h",
-      listKey: "news",
-      source: "form",
-      proof: { blob: "x".repeat(16000) },
-    });
+        proof: { p },
+      });
+    await record("é".repeat(8188)); // 16384 bytes
     expect(
-      await t.query(api.example.getOptInProof, { contactHash: "h", listKey: "news" }),
-    ).not.toBeNull();
+      (await t.query(api.example.getOptInProof, { contactHash: "h", listKey: "news" }))
+        ?.proof,
+    ).toEqual({ p: "é".repeat(8188) });
+    await expect(record("x".repeat(16377))).rejects.toEqual(invalid("proof"));
+    // 16386 bytes but only 8197 characters of JSON: a character count would pass it.
+    await expect(record("é".repeat(8189))).rejects.toEqual(invalid("proof"));
   });
 });

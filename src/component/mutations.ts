@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server.js";
-import { assertNonEmpty, assertProofSize, jsonValue, suppressionReason } from "./validators.js";
+import { assertKey, assertProofSize, jsonValue, suppressionReason } from "./validators.js";
 
 /**
  * Suppress a `(contactHash, channel)` — add it to the do-not-contact list. The
@@ -14,8 +14,13 @@ import { assertNonEmpty, assertProofSize, jsonValue, suppressionReason } from ".
  * its `reason` and refreshes `createdAt` rather than inserting a duplicate, so a
  * replayed bounce/complaint webhook can never fan the table out. `createdAt` is
  * stamped from the server clock (`Date.now()` inside the handler — never
- * caller-supplied). An empty `contactHash` or `channel` throws
- * `INVALID_ARGUMENT`.
+ * caller-supplied).
+ *
+ * Limits: `contactHash` and `channel` are each at most 256 UTF-8 bytes (pass a
+ * short fixed-length hash such as a hex SHA-256). An empty or longer key throws
+ * `ConvexError({ code: "INVALID_ARGUMENT", field })` and writes nothing, also when
+ * the key matches a longer row stored by an earlier version (remove such a row
+ * with `unsuppress`, which is not size-checked).
  */
 export const suppress = mutation({
   args: {
@@ -25,8 +30,8 @@ export const suppress = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    assertNonEmpty("contactHash", args.contactHash);
-    assertNonEmpty("channel", args.channel);
+    assertKey("contactHash", args.contactHash);
+    assertKey("channel", args.channel);
     const existing = await ctx.db
       .query("suppressions")
       .withIndex("by_hash_channel", (q) =>
@@ -57,6 +62,8 @@ export const suppress = mutation({
  * only the global row, not per-channel entries; removing a channel row clears only
  * that channel. Returns `true` if an entry was removed, `false` if none matched (a
  * no-op unsuppress of an address that was never suppressed is not an error).
+ * Keys are not size-checked, so a row stored by an earlier version with a key over
+ * the 256-UTF-8-byte limit can still be removed.
  */
 export const unsuppress = mutation({
   args: { contactHash: v.string(), channel: v.string() },
@@ -86,8 +93,15 @@ export const unsuppress = mutation({
  *
  * Idempotent on `(contactHash, listKey)`: a second confirmation updates `source`,
  * `proof`, and `confirmedAt` rather than inserting a duplicate. `confirmedAt` is
- * server-sourced. An empty `contactHash`, `listKey`, or `source` throws
- * `INVALID_ARGUMENT`.
+ * server-sourced.
+ *
+ * Limits: `contactHash`, `listKey`, and `source` are each at most 256 UTF-8 bytes,
+ * and `proof` is at most 16384 UTF-8 bytes of its JSON form
+ * (`JSON.stringify(convexToJson(proof))`); store large evidence in the host and
+ * pass a reference. An empty or longer key, or a larger proof, throws
+ * `ConvexError({ code: "INVALID_ARGUMENT", field })` (`field` is the key name or
+ * `"proof"`) and writes nothing, also when the key matches a longer row stored by
+ * an earlier version (that row stays readable, unchanged).
  */
 export const recordOptIn = mutation({
   args: {
@@ -98,9 +112,9 @@ export const recordOptIn = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    assertNonEmpty("contactHash", args.contactHash);
-    assertNonEmpty("listKey", args.listKey);
-    assertNonEmpty("source", args.source);
+    assertKey("contactHash", args.contactHash);
+    assertKey("listKey", args.listKey);
+    assertKey("source", args.source);
     assertProofSize(args.proof);
     const existing = await ctx.db
       .query("optInProofs")
