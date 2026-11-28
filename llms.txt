@@ -3,9 +3,9 @@
 > TypeScript Convex component for a do-not-contact suppression list (GDPR, CAN-SPAM): unsubscribes, bounces and complaints by contact hash, plus opt-in proof.
 
 Install `@vllnt/convex-suppression` (unreleased builds from `main` use the
-`canary` dist-tag). Peer dependency `convex@^1.45.0`; convex needs Node.js 20+
-(1.45–1.48) or 22+ (1.49 and newer). Mount it with `app.use(suppression)` from
-`@vllnt/convex-suppression/convex.config` and call it through
+`canary` dist-tag). Peer dependency `convex@^1.45.0`; Node.js `>=20` (convex
+1.45–1.48 need 20+, 1.49 and newer 22+). Mount it with `app.use(suppression)`
+from `@vllnt/convex-suppression/convex.config` and call it through
 `new Suppression<TProof>(components.suppression, { proofValidator? })` from host
 functions: writes need a mutation or action, reads a query, mutation or action. Methods: `suppress(ctx, contactHash, reason,
 { channel? })`, `unsuppress(ctx, contactHash, channel?)`, `isSuppressed(ctx,
@@ -22,7 +22,8 @@ gate: not suppressed, and, only when `requireOptIn: true` (default `false`), a
 proof for the exact `listKey` (a global opt-in is not a fallback). It returns
 `false` for an empty `contactHash` or `channel`; `isSuppressed` returns `null`
 for an empty `contactHash` and checks only the global entry for an empty
-`channel`. `suppress` and `recordOptIn` are idempotent on `(contactHash,
+`channel` (rows 0.1.0 stored with an empty key are still returned; `unsuppress`
+removes them). `suppress` and `recordOptIn` are idempotent on `(contactHash,
 channel)` and `(contactHash, listKey)`: they update in place. `recordOptIn`
 keeps only the latest proof (no history), removes the stored proof when called
 again without `proof`, and never removes a suppression. `unsuppress` removes one
@@ -31,8 +32,10 @@ code is `ConvexError` `data.code` `INVALID_ARGUMENT` (with `data.field`), thrown
 by `suppress` and `recordOptIn` for an empty `contactHash`, `channel`, `listKey`
 or `source`, for one of those keys over 256 UTF-8 bytes, and for a `proof` over
 16384 UTF-8 bytes of its JSON form (`data.field` `proof`). Rows stored earlier
-with longer keys stay readable; `unsuppress` still removes them. `proofValidator` is a host parser `(unknown) => TProof` (not
-`v.*.parse`), run on write and on read. There is no TTL, cron, listing, export
+with longer keys or a larger `proof` stay readable; `unsuppress` still removes
+them. `proofValidator` is a host parser `(unknown) => TProof` (not `v.*.parse`),
+run on write and on read; its error rejects the promise of `recordOptIn`
+(nothing written) or `getOptInProof`. There is no TTL, cron, listing, export
 or proof deletion, no auth (the host authorizes every call) and no React entry.
 Mount it more than once (`app.use(suppression, { name })`) for separate lists.
 Not a legal-compliance guarantee.

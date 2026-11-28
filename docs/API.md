@@ -1,6 +1,7 @@
 # API Reference — @vllnt/convex-suppression
 
-**Compatibility:** `convex@^1.45.0`. Backend-only; no `./react` entry.
+**Compatibility:** `convex@^1.45.0`, Node.js `>=20`. Backend-only; no `./react`
+entry.
 
 ## Entry points
 
@@ -65,12 +66,11 @@ a fallback for a named list.
 `proof` passed to `recordOptIn` (before the write, and the return value is what
 is stored) and over the `proof` returned by `getOptInProof`. It is skipped when
 `proof` is `undefined`. It must return the typed value or throw; the thrown
-error reaches your caller unchanged. `recordOptIn` is not an `async` function,
-so its parser error is a synchronous throw, not a rejected promise: a try/catch
-around the call catches it (with or without `await`), and a `.catch()` on the
-returned promise never runs. `getOptInProof` rejects its promise instead.
-Without `proofValidator`, `proof` is passed through unchecked. `isEligible`
-never runs it.
+error reaches your caller unchanged, as a rejected promise from both
+`recordOptIn` (nothing is written) and `getOptInProof`. Neither method throws
+synchronously, so `await` in a try/catch or `.catch()` on the returned promise
+catches it. Without `proofValidator`, `proof` is passed through unchecked.
+`isEligible` never runs it.
 
 ### `suppress`
 
@@ -101,10 +101,10 @@ entry stored by an earlier version with a longer key stays readable, but
 Removes the exact `(contactHash, channel)` entry. Omit `channel` to remove the
 global entry. Removing the global entry leaves channel entries, and removing a
 channel entry leaves the global one. Returns `true` if an entry was removed and
-`false` if none matched (including an empty `contactHash`); it never throws
-`INVALID_ARGUMENT`. Keys are not size-checked, so it also removes an entry stored
-by an earlier version with a key over 256 UTF-8 bytes. Opt-in proofs are not
-touched.
+`false` if none matched (including an empty `contactHash`, unless 0.1.0 stored a
+row with that empty key, which it removes); it never throws `INVALID_ARGUMENT`.
+Keys are not size-checked, so it also removes an entry stored by an earlier
+version with a key over 256 UTF-8 bytes. Opt-in proofs are not touched.
 
 ### `isSuppressed`
 
@@ -117,7 +117,8 @@ Returns the entry that blocks `(contactHash, channel)`, or `null`. With a
 channel entry. Without `channel`, it reads only the global entry. Returns
 [`SuppressionView`](#suppressionview); `channel` is `null` for the global entry.
 An empty `contactHash` returns `null`. An empty `channel` checks only the global
-entry: it returns that entry if one exists, otherwise `null`. Use
+entry: it returns that entry if one exists, otherwise `null`. A row that 0.1.0
+stored with an empty key is still returned ([details](#error-codes)). Use
 [`isEligible`](#iseligible), which returns `false` for either and so fails
 closed, as the send gate.
 
@@ -144,9 +145,11 @@ and pass a reference.
 
 Throws `INVALID_ARGUMENT` with `field` `contactHash`, `listKey` or `source` when
 that value is `""` or longer than 256 UTF-8 bytes, and with `field` `proof` when
-`proof` is over 16384 UTF-8 bytes of its JSON form. A proof stored by an earlier
-version with a longer key stays readable through `getOptInProof`, but
-`recordOptIn` on that key throws and leaves it unchanged.
+`proof` is over 16384 UTF-8 bytes of its JSON form. Keep `source` a short tag
+and put long text such as a URL in `proof`. A proof stored by an earlier version
+with a longer key stays readable through `getOptInProof`, but `recordOptIn` on
+that key throws and leaves it unchanged. A stored `proof` over 16384 bytes also
+stays readable; recording it again throws, and a smaller `proof` replaces it.
 
 ### `getOptInProof`
 
@@ -265,9 +268,9 @@ Other failures are not component error codes:
 - An argument of the wrong type, or a `reason` outside
   [`SuppressionReason`](#suppressionreason), fails Convex argument validation
   before the handler runs.
-- A `proof` rejected by `proofValidator` throws your parser's own error, in the
-  client: synchronously from the `recordOptIn` call (nothing is written), or as
-  a rejected promise from `getOptInProof`.
+- A `proof` rejected by `proofValidator` rejects with your parser's own error,
+  in the client: from `recordOptIn` (nothing is written) and from
+  `getOptInProof`.
 
 Everything else is total: a missing entry or proof is `null` or `false`,
 `unsuppress` of an unknown entry returns `false`, and a repeated `suppress` or
@@ -275,14 +278,17 @@ Everything else is total: a missing entry or proof is `null` or `false`,
 `contactHash` or `channel`; `isSuppressed` returns `null` for an empty
 `contactHash` and checks only the global entry for an empty `channel`;
 `getOptInProof` returns `null` for an empty key. None of them throws
-`INVALID_ARGUMENT`.
+`INVALID_ARGUMENT`. This holds for data written by 0.2.0 or later: a row that
+0.1.0 stored with an empty key is still returned by `isSuppressed` and
+`getOptInProof`; remove it with `unsuppress`.
 
 ## Key matching
 
 `contactHash`, `channel` and `listKey` are matched exactly (case- and
-whitespace-sensitive), and each written key is at most 256 UTF-8 bytes. The component does no normalization, trimming or
-plus-address folding. Normalize and hash contacts the same way everywhere, and
-use one spelling per channel and list (always `"email"`, never `"Email"`).
+whitespace-sensitive), and each written key is at most 256 UTF-8 bytes. The
+component does no normalization, trimming or plus-address folding. Normalize and
+hash contacts the same way everywhere, and use one spelling per channel and list
+(always `"email"`, never `"Email"`).
 
 ## Tables and indexes
 

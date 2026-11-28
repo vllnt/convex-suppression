@@ -4,92 +4,79 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-11-28
 
 ### Added
 
-- The npm package now ships `docs/*.md`, `CHANGELOG.md` and `llms.txt`, so
+- The npm package now ships `docs/API.md`, `CHANGELOG.md` and `llms.txt`, so
   coding agents can read docs that match the installed version from
-  `node_modules/@vllnt/convex-suppression/`. `llms.txt` links to bundled files
-  with `./` paths. A test fails when a required file is missing from the
-  tarball.
+  `node_modules/@vllnt/convex-suppression/`. `llms.txt` links to them with `./`
+  paths.
 
 ### Changed
 
 - **Breaking:** `suppress` and `recordOptIn` now throw
-  `ConvexError({ code: "INVALID_ARGUMENT", field })` for a `contactHash`,
-  `channel`, `listKey` or `source` over 256 UTF-8 bytes, and for an opt-in
-  `proof` over 16384 UTF-8 bytes of its JSON form (`field: "proof"`). Sizes
-  count UTF-8 bytes, not characters: `"é"` is 2 bytes. Hash and normalize each
-  contact to a short fixed-length key such as a hex SHA-256 (64 bytes), keep
-  `proof` small, and store large evidence in the host and pass a reference.
-  Rows stored earlier with longer keys stay readable through `isSuppressed`,
-  `isEligible` and `getOptInProof`; `suppress` or `recordOptIn` on such a key
-  now throws and leaves the row unchanged; `unsuppress` is not size-checked and
-  still removes it.
-- Removed the `by_hash` index; it was unused and a prefix of `by_hash_channel`.
-  One less index entry written per suppression and less index storage. No
-  migration is needed; the next deploy drops the index.
-- Release automation: pinned actions, least-privilege permissions, npm trusted
-  publishing with provenance; `@latest` is published only from a `vX.Y.Z` tag on
-  `main`.
-- Every push to `main` publishes a `@canary` build of that commit; the opt-in
-  repository-variable gate is removed.
-- The README install command now installs the stable release.
-- Internal: CI and publish set up pnpm through Corepack, so every action in
-  `ci.yml` and `publish.yml` is GitHub's own and pinned to a commit; the
-  privacy guard pins its GitHub actions to commits; CI cancels only superseded
-  pull request runs; there is no version-update bot.
+  `ConvexError({ code: "INVALID_ARGUMENT", field })` for a key over 256 UTF-8
+  bytes (`contactHash` or `channel` in `suppress`; `contactHash`, `listKey` or
+  `source` in `recordOptIn`), and for an opt-in `proof` over 16384 UTF-8 bytes
+  of its JSON form (`field: "proof"`). Sizes count UTF-8 bytes, not characters:
+  `"é"` is 2 bytes. Hash and normalize each contact to a short fixed-length key
+  such as a hex SHA-256 (64 bytes). Keep `source` a short tag such as
+  `"double-opt-in"` and move long text such as a URL into `proof`. Keep `proof`
+  small: store large evidence in the host and pass a reference. Rows stored
+  earlier with a longer key, or with a `proof` over 16384 bytes, stay readable
+  through `isSuppressed`, `isEligible` and `getOptInProof`. `suppress` or
+  `recordOptIn` on such a key now throws and leaves the row unchanged;
+  `unsuppress` is not size-checked and still removes it. Recording that large
+  `proof` again throws; recording a smaller one replaces it.
+- **Breaking:** `suppress` and `recordOptIn` now throw
+  `ConvexError({ code: "INVALID_ARGUMENT", field })` for an empty `contactHash`,
+  `channel`, `listKey` or `source`; 0.1.0 stored it. Check for empty values
+  before calling, and omit `channel` or `listKey` for the global entry instead
+  of passing `""`. Rows that 0.1.0 stored with an empty key are kept:
+  `isSuppressed` and `getOptInProof` still return them, and `unsuppress` removes
+  them.
+- `isEligible` now returns `false` for an empty `contactHash` or `channel`
+  (0.1.0 could return `true`), so the send gate fails closed. Pass the real hash
+  and the channel you send on.
+- **Breaking:** A `proofValidator` error from `recordOptIn` now rejects the
+  returned promise instead of throwing synchronously, as `getOptInProof` already
+  did; nothing is written. `await` in a try/catch and `.catch()` on the promise
+  both catch it. If you called `recordOptIn` inside a try/catch without `await`,
+  add `await` or a `.catch()`.
+- `engines.node` is now `>=20` (was `>=18`), because the lowest supported peer,
+  `convex@1.45.0`, needs Node.js 20. Run Node.js 20 or later (22 or later with
+  convex 1.49 and newer). The peer `convex` range is unchanged (`^1.45.0`).
+- Every push to `main` now publishes a `@canary` build of that commit; `@latest`
+  is published only from a `vX.Y.Z` tag on `main`, with npm provenance.
+- README, `docs/API.md` and `llms.txt` rewritten and checked against the code,
+  including behavior that was not documented before: keys match exactly (no
+  case, whitespace or plus-address folding), `"*"` as a `channel` or `listKey`
+  targets the global entry, `reason: "global"` does not make an entry global,
+  and recording an opt-in again without `proof` removes the stored proof. TSDoc
+  on every public export. New package description, keywords and homepage
+  (`https://oss.vllnt.com/packages/convex-suppression`).
+- Internal: CI, release, test and docs-check tooling; no runtime effect.
+
+### Removed
+
+- The unused `by_hash` index on `suppressions`, a prefix of `by_hash_channel`:
+  one less index entry written per suppression. No migration is needed; the next
+  deploy drops the index.
 
 ### Fixed
 
-- `suppress` and `recordOptIn` now throw
-  `ConvexError({ code: "INVALID_ARGUMENT", field })` for an empty `contactHash`,
-  `channel`, `listKey` or `source`. `isEligible` previously answered `true` for
-  an empty `contactHash` or `channel`; it now answers `false`, so the send gate
-  fails closed. Documented that keys are matched exactly (no case, whitespace or
-  plus-address normalization; the host normalizes). **Upgrade note:** a
-  `suppress` or `recordOptIn` call that passed an empty string for one of these
-  fields succeeded in 0.1.0 and now throws; check for empty values before
-  calling. Omitting `channel` or `listKey` (global entry) is unaffected.
-- The `./test` entry now type-checks for consumers using
-  `moduleResolution: nodenext` (relative imports use `.js`; Vite client types
-  are referenced). The README documents the `convex-test` and `vitest`
-  requirement.
+- The `./test` entry now type-checks under `moduleResolution: nodenext`
+  (relative imports use `.js`; Vite client types are referenced). The README
+  lists what it needs: `convex-test`, `vitest`, `vite` and `@edge-runtime/vm`.
 - `register(t)` from `./test` now accepts the host app's
   `convexTest(hostSchema)`; it was typed against the component's own schema, so
   any host schema with its own tables failed with TS2345. Types only; no runtime
   change.
 - The `proofValidator` example in the `Suppression` JSDoc passed
   `v.object(...).parse`, which Convex validators do not have; it now shows a
-  host parser `(unknown) => TProof`.
-
-### Documentation
-
-- README rewritten in the shared @vllnt layout: For coding agents, When to use,
-  Install, Quick start, API (one row per export), Common tasks, Errors and
-  fixes, Limits and gotchas, Compatibility, Testing, Security, Related
-  packages, Contributing, Links, License and the vllnt footer. Badges moved to
-  the end.
-- `docs/API.md` checked against the code: one section per export and per
-  `Suppression` method, the tables and indexes, and newly documented behavior:
-  `"*"` as a `channel` or `listKey` targets the global entry, `reason:
-  "global"` does not make an entry global, recording an opt-in again without
-  `proof` removes the stored proof, the `proofValidator` return value is what
-  is stored, an empty `channel` in `isSuppressed` checks only the global
-  entry, and a `proofValidator` error from `recordOptIn` is a
-  synchronous throw, not a rejected promise.
-- `llms.txt` now has the package summary, When to use, a link to the errors
-  table and the shared Ecosystem block.
-- New `package.json` description and keywords, shared by the README and
-  `llms.txt`.
-- TSDoc summaries on every public export, and
-  `@see https://oss.vllnt.com/packages/convex-suppression` on `Suppression`.
-  Comment-only: `dist` changes only in comments and source maps.
-- `pnpm test:package` now runs a docs contract test
-  (`scripts/check-documentation.mjs`) on the installed tarball, and type-checks
-  every README and `docs/API.md` TypeScript example against it; the README test
-  example runs under Vitest.
+  host parser `(unknown) => TProof`, and the `Parser` TSDoc no longer recommends
+  a `convex/values` `.parse`.
 
 ## [0.1.0] - 2026-09-01
 

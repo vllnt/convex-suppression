@@ -330,9 +330,9 @@ read `error.data.code` and `error.data.field`.
 
 | Code or message                        | Thrown by                                                   | Cause                                                                                                                         | Fix                                                                                                      |
 | -------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `INVALID_ARGUMENT`                     | `suppress`, `recordOptIn`                                   | `field` names a key that is empty or longer than 256 UTF-8 bytes: `contactHash` or `channel` (`suppress`); `contactHash`, `listKey` or `source` (`recordOptIn`). Or `field` is `proof`, over 16384 UTF-8 bytes of its JSON form (`recordOptIn`) | Check the value before calling. Omit `channel` or `listKey` for the global entry instead of passing `""`. Hash contacts to a short fixed-length key (a hex SHA-256 is 64 bytes); store large proof evidence in your app and pass a reference |
+| `INVALID_ARGUMENT`                     | `suppress`, `recordOptIn`                                   | `field` names a key that is empty or longer than 256 UTF-8 bytes: `contactHash` or `channel` (`suppress`); `contactHash`, `listKey` or `source` (`recordOptIn`). Or `field` is `proof`, over 16384 UTF-8 bytes of its JSON form (`recordOptIn`) | Check the value before calling. Omit `channel` or `listKey` for the global entry instead of passing `""`. Hash contacts to a short fixed-length key (a hex SHA-256 is 64 bytes). Keep `source` a short tag such as `"double-opt-in"` and move long text such as a URL into `proof`. Store large proof evidence in your app and pass a reference |
 | Convex argument validation error       | any method                                                  | An argument has the wrong type, or `reason` is not one of the five `SuppressionReason` values                                 | Pass a `SuppressionReason`; TypeScript catches this at compile time                                      |
-| The error your `proofValidator` throws | `recordOptIn` (before the write), `getOptInProof` (on read) | Your parser rejected `proof`. From `recordOptIn` it is a synchronous throw, not a rejected promise: a try/catch around the call catches it (with or without `await`), and a `.catch()` on the returned promise never runs | Fix the proof, or let the parser accept every shape you have stored before                               |
+| The error your `proofValidator` throws | `recordOptIn` (before the write), `getOptInProof` (on read) | Your parser rejected `proof`. Both methods reject their promise with it (`recordOptIn` writes nothing); neither throws synchronously, so `await` in a try/catch or `.catch()` on the promise catches it | Fix the proof, or let the parser accept every shape you have stored before                               |
 
 These never throw `INVALID_ARGUMENT`: `isEligible` returns `false` for an empty
 `contactHash` or `channel`. `isSuppressed` returns `null` for an empty
@@ -340,6 +340,9 @@ These never throw `INVALID_ARGUMENT`: `isEligible` returns `false` for an empty
 returns that entry if one exists, otherwise `null`). `getOptInProof` returns
 `null` for an empty key and `unsuppress` returns `false`. A missing entry is
 `null` or `false`, never an error, and a repeated write updates in place.
+This holds for data written by 0.2.0 or later: a row that 0.1.0 stored with an
+empty key is still returned by `isSuppressed` and `getOptInProof`; remove it
+with `unsuppress`.
 
 ## Limits and gotchas
 
@@ -371,15 +374,20 @@ returns that entry if one exists, otherwise `null`). `getOptInProof` returns
 - An empty `contactHash` or `channel` makes `isEligible` return `false`. For
   `isSuppressed`, an empty `contactHash` returns `null` (not suppressed), and an
   empty `channel` checks only the global entry. Use `isEligible` as the gate.
+  This holds for data written by 0.2.0 or later: a row that 0.1.0 stored with
+  an empty key is still returned by `isSuppressed` and `getOptInProof`; remove
+  it with `unsuppress`.
 - Keys (`contactHash`, `channel`, `listKey`, `source`) are at most 256 UTF-8
   bytes, and `proof` is at most 16384 UTF-8 bytes of its JSON form
   (`JSON.stringify(convexToJson(proof))`). Sizes count bytes, not characters:
   `"é"` is 2 bytes. A larger value makes `suppress` or `recordOptIn` throw
   `INVALID_ARGUMENT` and write nothing.
-- Rows stored by a version before 0.2.0 with a key over 256 UTF-8 bytes stay
-  readable through `isSuppressed`, `isEligible` and `getOptInProof`.
-  `suppress` or `recordOptIn` on such a key throws and leaves the row
-  unchanged; `unsuppress` is not size-checked and still removes it.
+- Rows stored by a version before 0.2.0 with a key over 256 UTF-8 bytes, or a
+  `proof` over 16384 UTF-8 bytes, stay readable through `isSuppressed`,
+  `isEligible` and `getOptInProof`. `suppress` or `recordOptIn` on such a key
+  throws and leaves the row unchanged; `unsuppress` is not size-checked and
+  still removes it. Recording that large `proof` again throws; recording a
+  smaller one replaces it.
 - No expiry, TTL or cron. Entries stay until `unsuppress`; proofs stay until
   replaced. There is no method to list entries, export them or delete a proof.
 - `proof` is stored as any Convex value (no functions or class instances),
@@ -394,8 +402,9 @@ returns that entry if one exists, otherwise `null`). `getOptInProof` returns
 
 - Peer dependency: `convex@^1.45.0`. CI runs the tests and the packed-package
   test on the locked convex version (1.51.0); 1.45.0 is not tested in CI.
-- Node.js: `engines` says `>=18`, but convex needs Node.js 20 or later
-  (1.45–1.48) and Node.js 22 or later (1.49 and newer). ES modules only.
+- Node.js: `>=20` (`engines`), the minimum of the lowest supported convex
+  (1.45–1.48 need Node.js 20 or later; 1.49 and newer need 22 or later). ES
+  modules only.
 - The component runs in the default Convex runtime; it needs no `"use node"`.
 - `@vllnt/convex-suppression/test` is TypeScript source and needs `convex-test`,
   `vitest`, `vite` and `@edge-runtime/vm`, with the Vitest config shown under

@@ -62,10 +62,10 @@ export const optInProofView = v.object({
 
 /**
  * Reject an empty or oversized key. The host hashes contacts, so a real
- * `contactHash`, `channel`, or `listKey` is never `""`; an empty one means an
- * upstream bug (an unset value passed through) and must not become a row or a
- * silent "not suppressed" answer. A key over 256 UTF-8 bytes is rejected to bound
- * row size (a hex SHA-256 is 64 bytes). Throws
+ * `contactHash`, `channel`, `listKey`, or `source` is never `""`; an empty one
+ * means an upstream bug (an unset value passed through) and must not become a row
+ * or a silent "not suppressed" answer. A key over 256 UTF-8 bytes is rejected to
+ * bound row size (a hex SHA-256 is 64 bytes; keep `source` a short tag). Throws
  * `ConvexError({ code: "INVALID_ARGUMENT", field })`.
  */
 export function assertKey(field: string, value: string): void {
