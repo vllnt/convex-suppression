@@ -1,5 +1,7 @@
 # @vllnt/convex-suppression
 
+![Suppression List — @vllnt/convex-suppression](https://raw.githubusercontent.com/vllnt/convex-suppression/main/.github/assets/thumbnail.png)
+
 TypeScript Convex component for a do-not-contact suppression list (GDPR, CAN-SPAM): unsubscribes, bounces and complaints by contact hash, plus opt-in proof.
 
 ## For coding agents
