@@ -1,6 +1,6 @@
 // Release guard, run by `pnpm lint`. Fails when the publish workflow loses an
 // invariant (tag-only @latest, provenance, no npm token, no bump-and-push), or
-// when CHANGELOG.md does not hold exactly one section for the package.json
+// when CHANGELOG.md does not hold exactly one dated section for the package.json
 // version that the "Verify release tag" step would read release notes from.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -50,6 +50,11 @@ assert.doesNotMatch(
   /pnpm (?:alpha|release)|for patch\/minor\/major/u,
   "CONTRIBUTING.md must not document local release commands",
 );
+assert.doesNotMatch(
+  contributing,
+  /\] - Unreleased/u,
+  "CONTRIBUTING.md must describe a dated next-version heading, not \"- Unreleased\"",
+);
 
 const { version } = JSON.parse(packageText);
 assert.match(
@@ -64,8 +69,13 @@ assert.equal(
   1,
   `CHANGELOG.md must have exactly one "## [${version}]" heading, found ${current.length}`,
 );
+assert.match(
+  current[0],
+  new RegExp(`^## \\[${version.replaceAll(".", "\\.")}\\] - \\d{4}-\\d{2}-\\d{2}$`, "u"),
+  `CHANGELOG.md heading must read "## [${version}] - YYYY-MM-DD" (the planned release date), not "${current[0]}"`,
+);
 assert.deepEqual(
-  headings.filter((line) => /^## \[Unreleased\]/iu.test(line)),
+  headings.filter((line) => /unreleased/iu.test(line)),
   [],
-  `CHANGELOG.md must not have a "## [Unreleased]" heading; put the notes under "## [${version}]"`,
+  `CHANGELOG.md headings must not say Unreleased (no "## [Unreleased]" either); put the notes under "## [${version}] - YYYY-MM-DD"`,
 );

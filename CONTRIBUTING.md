@@ -64,12 +64,12 @@ publishing and provenance; nothing is published from a local machine.
   also run the workflow manually on `main`. It never moves `@latest`.
 - Stable (`@latest`): merge a PR that sets `package.json` `version` and adds a matching
   `## [X.Y.Z]` entry to `CHANGELOG.md`, then push the tag `vX.Y.Z` on that `main` commit.
-- Changelog notes for the next version go under `## [X.Y.Z] - Unreleased`, with `package.json`
-  `version` already set to `X.Y.Z`. There is no `## [Unreleased]` heading; `pnpm lint` enforces
-  this through `check:release`.
-- Before pushing the tag, replace `Unreleased` with the release date in a PR, so the heading reads
-  `## [X.Y.Z] - YYYY-MM-DD`. The CHANGELOG ships in the tarball, and the publish workflow refuses
-  any other heading for the tagged version.
+- Changelog notes for the next version go under `## [X.Y.Z] - YYYY-MM-DD`, dated with the planned
+  release day, with `package.json` `version` already set to `X.Y.Z`. No heading says `Unreleased`;
+  `pnpm lint` enforces both through `check:release`.
+- If the release happens on a later day, refresh that date in a PR before pushing the tag. The
+  CHANGELOG ships in the tarball, and the publish workflow refuses any other heading for the tagged
+  version.
 
 ## Reporting Issues
 
