@@ -1,6 +1,7 @@
 # API Reference — @vllnt/convex-suppression
 
-**Compatibility:** `convex@^1.45.0`. Backend-only; no `./react` entry.
+**Compatibility:** `convex@^1.45.0`, Node.js `>=20`. Backend-only; no `./react`
+entry.
 
 ## Entry points
 

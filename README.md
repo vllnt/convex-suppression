@@ -394,8 +394,9 @@ returns that entry if one exists, otherwise `null`). `getOptInProof` returns
 
 - Peer dependency: `convex@^1.45.0`. CI runs the tests and the packed-package
   test on the locked convex version (1.51.0); 1.45.0 is not tested in CI.
-- Node.js: `engines` says `>=18`, but convex needs Node.js 20 or later
-  (1.45–1.48) and Node.js 22 or later (1.49 and newer). ES modules only.
+- Node.js: `>=20` (`engines`), the minimum of the lowest supported convex
+  (1.45–1.48 need Node.js 20 or later; 1.49 and newer need 22 or later). ES
+  modules only.
 - The component runs in the default Convex runtime; it needs no `"use node"`.
 - `@vllnt/convex-suppression/test` is TypeScript source and needs `convex-test`,
   `vitest`, `vite` and `@edge-runtime/vm`, with the Vitest config shown under
