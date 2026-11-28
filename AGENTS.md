@@ -45,7 +45,7 @@ src/
     ├── convex.config.ts    # defineComponent("suppression")
     ├── mutations.ts        # suppress, unsuppress, recordOptIn
     ├── queries.ts          # isSuppressed, getOptInProof, isEligible
-    └── validators.ts       # shared validators (suppressionReason, suppressionView, optInProofView, jsonValue) + assertNonEmpty
+    └── validators.ts       # shared validators (suppressionReason, suppressionView, optInProofView, jsonValue) + assertKey, assertProofSize (UTF-8 byte limits)
 ```
 
 Sandboxed tables: `suppressions` — indexed `by_hash_channel` (the exact-channel + global lookups a

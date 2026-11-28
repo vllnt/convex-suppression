@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.1] - Unreleased
+## [0.2.0] - Unreleased
 
 ### Added
 
@@ -16,6 +16,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** `suppress` and `recordOptIn` now throw
+  `ConvexError({ code: "INVALID_ARGUMENT", field })` for a `contactHash`,
+  `channel`, `listKey` or `source` over 256 UTF-8 bytes, and for an opt-in
+  `proof` over 16384 UTF-8 bytes of its JSON form (`field: "proof"`). Sizes
+  count UTF-8 bytes, not characters: `"é"` is 2 bytes. Hash and normalize each
+  contact to a short fixed-length key such as a hex SHA-256 (64 bytes), keep
+  `proof` small, and store large evidence in the host and pass a reference.
+  Rows stored earlier with longer keys stay readable through `isSuppressed`,
+  `isEligible` and `getOptInProof`; `suppress` or `recordOptIn` on such a key
+  now throws and leaves the row unchanged; `unsuppress` is not size-checked and
+  still removes it.
 - Removed the `by_hash` index; it was unused and a prefix of `by_hash_channel`.
   One less index entry written per suppression and less index storage. No
   migration is needed; the next deploy drops the index.
