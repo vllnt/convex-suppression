@@ -36,7 +36,9 @@ import {
 } from "./check-documentation.mjs";
 
 const root = process.cwd();
-const { name, pnpm } = JSON.parse(readFileSync("package.json", "utf8"));
+const { name, packageManager, pnpm } = JSON.parse(
+  readFileSync("package.json", "utf8"),
+);
 
 /** Installed dev version of a package, as an install spec for the consumer. */
 const devSpec = (dependency) => {
@@ -126,6 +128,8 @@ try {
     JSON.stringify({
       private: true,
       type: "module",
+      // Same pnpm as this repo, so Corepack in CI does not fetch a newer one.
+      packageManager,
       // Same overrides as this repo; pnpm reads them from package.json.
       pnpm: {
         ignoredBuiltDependencies: ["esbuild"],

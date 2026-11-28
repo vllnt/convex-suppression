@@ -142,7 +142,7 @@ partition (e.g. a separate marketing vs. transactional do-not-contact list).
 | Error codes | README `## Errors and fixes` table, `docs/API.md` → `## Error codes` table |
 | `peerDependencies.convex` version | `llms.txt` context line (`convex@^X.Y.Z`), `docs/API.md` Compatibility line, README `## Compatibility` |
 | Channel / reason semantics | `docs/API.md` method sections, README `## Limits and gotchas`, Key design decisions above |
-| Shipped files (`package.json` `files`, new `docs/*.md`) | `scripts/package-contents.test.mjs` required list, `publish.yml` `paths` |
+| Shipped files (`package.json` `files`, new `docs/*.md`) | `scripts/package-contents.test.mjs` required list |
 | Any change | `pnpm generate:llms` to validate the `llms.txt` heading and local links; `pnpm build && pnpm test:package` runs the docs contract (`scripts/check-documentation.mjs`) |
 
 README section names and order, the Links block, the footer, the `llms.txt` Ecosystem block, the
