@@ -101,10 +101,10 @@ entry stored by an earlier version with a longer key stays readable, but
 Removes the exact `(contactHash, channel)` entry. Omit `channel` to remove the
 global entry. Removing the global entry leaves channel entries, and removing a
 channel entry leaves the global one. Returns `true` if an entry was removed and
-`false` if none matched (including an empty `contactHash`); it never throws
-`INVALID_ARGUMENT`. Keys are not size-checked, so it also removes an entry stored
-by an earlier version with a key over 256 UTF-8 bytes. Opt-in proofs are not
-touched.
+`false` if none matched (including an empty `contactHash`, unless 0.1.0 stored a
+row with that empty key, which it removes); it never throws `INVALID_ARGUMENT`.
+Keys are not size-checked, so it also removes an entry stored by an earlier
+version with a key over 256 UTF-8 bytes. Opt-in proofs are not touched.
 
 ### `isSuppressed`
 
@@ -117,7 +117,8 @@ Returns the entry that blocks `(contactHash, channel)`, or `null`. With a
 channel entry. Without `channel`, it reads only the global entry. Returns
 [`SuppressionView`](#suppressionview); `channel` is `null` for the global entry.
 An empty `contactHash` returns `null`. An empty `channel` checks only the global
-entry: it returns that entry if one exists, otherwise `null`. Use
+entry: it returns that entry if one exists, otherwise `null`. A row that 0.1.0
+stored with an empty key is still returned ([details](#error-codes)). Use
 [`isEligible`](#iseligible), which returns `false` for either and so fails
 closed, as the send gate.
 
@@ -277,7 +278,9 @@ Everything else is total: a missing entry or proof is `null` or `false`,
 `contactHash` or `channel`; `isSuppressed` returns `null` for an empty
 `contactHash` and checks only the global entry for an empty `channel`;
 `getOptInProof` returns `null` for an empty key. None of them throws
-`INVALID_ARGUMENT`.
+`INVALID_ARGUMENT`. This holds for data written by 0.2.0 or later: a row that
+0.1.0 stored with an empty key is still returned by `isSuppressed` and
+`getOptInProof`; remove it with `unsuppress`.
 
 ## Key matching
 

@@ -22,7 +22,8 @@ gate: not suppressed, and, only when `requireOptIn: true` (default `false`), a
 proof for the exact `listKey` (a global opt-in is not a fallback). It returns
 `false` for an empty `contactHash` or `channel`; `isSuppressed` returns `null`
 for an empty `contactHash` and checks only the global entry for an empty
-`channel`. `suppress` and `recordOptIn` are idempotent on `(contactHash,
+`channel` (rows 0.1.0 stored with an empty key are still returned; `unsuppress`
+removes them). `suppress` and `recordOptIn` are idempotent on `(contactHash,
 channel)` and `(contactHash, listKey)`: they update in place. `recordOptIn`
 keeps only the latest proof (no history), removes the stored proof when called
 again without `proof`, and never removes a suppression. `unsuppress` removes one

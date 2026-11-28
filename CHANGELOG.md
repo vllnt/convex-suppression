@@ -16,38 +16,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **Breaking:** `suppress` and `recordOptIn` now throw
-  `ConvexError({ code: "INVALID_ARGUMENT", field })` for a `contactHash`,
-  `channel`, `listKey` or `source` over 256 UTF-8 bytes, and for an opt-in
-  `proof` over 16384 UTF-8 bytes of its JSON form (`field: "proof"`). Sizes
-  count UTF-8 bytes, not characters: `"é"` is 2 bytes. Hash and normalize each
-  contact to a short fixed-length key such as a hex SHA-256 (64 bytes). Keep
-  `source` a short tag such as `"double-opt-in"` and move long text such as a
-  URL into `proof`. Keep `proof` small: store large evidence in the host and
-  pass a reference. Rows stored earlier with a longer key, or with a `proof`
-  over 16384 bytes, stay readable through `isSuppressed`, `isEligible` and
-  `getOptInProof`. `suppress` or `recordOptIn` on such a key now throws and
-  leaves the row unchanged; `unsuppress` is not size-checked and still removes
-  it. Recording that large `proof` again throws; recording a smaller one
-  replaces it.
+  `ConvexError({ code: "INVALID_ARGUMENT", field })` for a key over 256 UTF-8
+  bytes (`contactHash` or `channel` in `suppress`; `contactHash`, `listKey` or
+  `source` in `recordOptIn`), and for an opt-in `proof` over 16384 UTF-8 bytes
+  of its JSON form (`field: "proof"`). Sizes count UTF-8 bytes, not characters:
+  `"é"` is 2 bytes. Hash and normalize each contact to a short fixed-length key
+  such as a hex SHA-256 (64 bytes). Keep `source` a short tag such as
+  `"double-opt-in"` and move long text such as a URL into `proof`. Keep `proof`
+  small: store large evidence in the host and pass a reference. Rows stored
+  earlier with a longer key, or with a `proof` over 16384 bytes, stay readable
+  through `isSuppressed`, `isEligible` and `getOptInProof`. `suppress` or
+  `recordOptIn` on such a key now throws and leaves the row unchanged;
+  `unsuppress` is not size-checked and still removes it. Recording that large
+  `proof` again throws; recording a smaller one replaces it.
 - **Breaking:** `suppress` and `recordOptIn` now throw
   `ConvexError({ code: "INVALID_ARGUMENT", field })` for an empty `contactHash`,
   `channel`, `listKey` or `source`; 0.1.0 stored it. Check for empty values
   before calling, and omit `channel` or `listKey` for the global entry instead
-  of passing `""`.
+  of passing `""`. Rows that 0.1.0 stored with an empty key are kept:
+  `isSuppressed` and `getOptInProof` still return them, and `unsuppress` removes
+  them.
 - `isEligible` now returns `false` for an empty `contactHash` or `channel`
   (0.1.0 could return `true`), so the send gate fails closed. Pass the real hash
   and the channel you send on.
-- A `proofValidator` error from `recordOptIn` now rejects the returned promise
-  instead of throwing synchronously, as `getOptInProof` already did; nothing is
-  written. `await` in a try/catch and `.catch()` on the promise both catch it.
-  If you called `recordOptIn` inside a try/catch without `await`, add `await` or
-  a `.catch()`.
+- **Breaking:** A `proofValidator` error from `recordOptIn` now rejects the
+  returned promise instead of throwing synchronously, as `getOptInProof` already
+  did; nothing is written. `await` in a try/catch and `.catch()` on the promise
+  both catch it. If you called `recordOptIn` inside a try/catch without `await`,
+  add `await` or a `.catch()`.
 - `engines.node` is now `>=20` (was `>=18`), because the lowest supported peer,
   `convex@1.45.0`, needs Node.js 20. Run Node.js 20 or later (22 or later with
-  convex 1.49 and newer).
+  convex 1.49 and newer). The peer `convex` range is unchanged (`^1.45.0`).
 - Every push to `main` now publishes a `@canary` build of that commit; `@latest`
-  is published only from a `vX.Y.Z` tag on `main`, with npm provenance. The
-  README install command installs the stable release.
+  is published only from a `vX.Y.Z` tag on `main`, with npm provenance.
 - README, `docs/API.md` and `llms.txt` rewritten and checked against the code,
   including behavior that was not documented before: keys match exactly (no
   case, whitespace or plus-address folding), `"*"` as a `channel` or `listKey`
@@ -74,7 +75,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   change.
 - The `proofValidator` example in the `Suppression` JSDoc passed
   `v.object(...).parse`, which Convex validators do not have; it now shows a
-  host parser `(unknown) => TProof`.
+  host parser `(unknown) => TProof`, and the `Parser` TSDoc no longer recommends
+  a `convex/values` `.parse`.
 
 ## [0.1.0] - 2026-09-01
 

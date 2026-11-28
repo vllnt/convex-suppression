@@ -313,6 +313,67 @@ describe("rows stored before the limit stay readable", () => {
     expect((await read())?.proof).toEqual({ p: "small" });
   });
 
+  test("rows 0.1.0 stored with an empty key: isSuppressed and getOptInProof return them, unsuppress removes them", async () => {
+    const t = setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("suppressions", {
+        contactHash: "",
+        channel: "email",
+        reason: "bounce",
+        createdAt: 1,
+      });
+      await ctx.db.insert("suppressions", {
+        contactHash: "h",
+        channel: "",
+        reason: "manual",
+        createdAt: 2,
+      });
+      await ctx.db.insert("optInProofs", {
+        contactHash: "",
+        listKey: "news",
+        source: "form",
+        confirmedAt: 3,
+      });
+      await ctx.db.insert("optInProofs", {
+        contactHash: "h",
+        listKey: "",
+        source: "import",
+        confirmedAt: 4,
+      });
+    });
+    expect(
+      await t.query(api.queries.isSuppressed, { contactHash: "", channel: "email" }),
+    ).toEqual({ contactHash: "", channel: "email", reason: "bounce", createdAt: 1 });
+    expect(
+      await t.query(api.queries.isSuppressed, { contactHash: "h", channel: "" }),
+    ).toEqual({ contactHash: "h", channel: "", reason: "manual", createdAt: 2 });
+    expect(
+      await t.query(api.queries.getOptInProof, { contactHash: "", listKey: "news" }),
+    ).toMatchObject({ contactHash: "", listKey: "news", source: "form", confirmedAt: 3 });
+    expect(
+      await t.query(api.queries.getOptInProof, { contactHash: "h", listKey: "" }),
+    ).toMatchObject({ contactHash: "h", listKey: "", source: "import", confirmedAt: 4 });
+    // The send gate still fails closed on an empty key.
+    expect(
+      await t.query(api.queries.isEligible, {
+        contactHash: "",
+        channel: "email",
+        listKey: "news",
+        requireOptIn: false,
+      }),
+    ).toBe(false);
+    expect(
+      await t.mutation(api.mutations.unsuppress, { contactHash: "", channel: "email" }),
+    ).toBe(true);
+    expect(
+      await t.mutation(api.mutations.unsuppress, { contactHash: "h", channel: "" }),
+    ).toBe(true);
+    expect(
+      await t.query(api.queries.isSuppressed, { contactHash: "", channel: "email" }),
+    ).toBeNull();
+    expect(await t.query(api.queries.isSuppressed, { contactHash: "h", channel: "" })).toBeNull();
+  });
+
   test("unsuppress is not size-checked and removes a long-key row", async () => {
     const t = await seed();
     expect(

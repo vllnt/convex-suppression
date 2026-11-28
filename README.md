@@ -340,6 +340,9 @@ These never throw `INVALID_ARGUMENT`: `isEligible` returns `false` for an empty
 returns that entry if one exists, otherwise `null`). `getOptInProof` returns
 `null` for an empty key and `unsuppress` returns `false`. A missing entry is
 `null` or `false`, never an error, and a repeated write updates in place.
+This holds for data written by 0.2.0 or later: a row that 0.1.0 stored with an
+empty key is still returned by `isSuppressed` and `getOptInProof`; remove it
+with `unsuppress`.
 
 ## Limits and gotchas
 
@@ -371,6 +374,9 @@ returns that entry if one exists, otherwise `null`). `getOptInProof` returns
 - An empty `contactHash` or `channel` makes `isEligible` return `false`. For
   `isSuppressed`, an empty `contactHash` returns `null` (not suppressed), and an
   empty `channel` checks only the global entry. Use `isEligible` as the gate.
+  This holds for data written by 0.2.0 or later: a row that 0.1.0 stored with
+  an empty key is still returned by `isSuppressed` and `getOptInProof`; remove
+  it with `unsuppress`.
 - Keys (`contactHash`, `channel`, `listKey`, `source`) are at most 256 UTF-8
   bytes, and `proof` is at most 16384 UTF-8 bytes of its JSON form
   (`JSON.stringify(convexToJson(proof))`). Sizes count bytes, not characters:
