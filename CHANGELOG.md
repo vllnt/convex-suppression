@@ -22,9 +22,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Release automation: pinned actions, least-privilege permissions, npm trusted
   publishing with provenance; `@latest` is published only from a `vX.Y.Z` tag on
   `main`.
-- Every push to `main` that touches the package or its shipped docs publishes a
-  `@canary` build; the opt-in repository-variable gate is removed.
+- Every push to `main` publishes a `@canary` build of that commit; the opt-in
+  repository-variable gate is removed.
 - The README install command now installs the stable release.
+- Internal: CI and publish set up pnpm through Corepack, so every action in
+  `ci.yml` and `publish.yml` is GitHub's own and pinned to a commit; the
+  privacy guard pins its GitHub actions to commits; CI cancels only superseded
+  pull request runs; there is no version-update bot.
 
 ### Fixed
 
