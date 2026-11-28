@@ -330,7 +330,7 @@ read `error.data.code` and `error.data.field`.
 
 | Code or message                        | Thrown by                                                   | Cause                                                                                                                         | Fix                                                                                                      |
 | -------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `INVALID_ARGUMENT`                     | `suppress`, `recordOptIn`                                   | `field` names a key that is empty or longer than 256 UTF-8 bytes: `contactHash` or `channel` (`suppress`); `contactHash`, `listKey` or `source` (`recordOptIn`). Or `field` is `proof`, over 16384 UTF-8 bytes of its JSON form (`recordOptIn`) | Check the value before calling. Omit `channel` or `listKey` for the global entry instead of passing `""`. Hash contacts to a short fixed-length key (a hex SHA-256 is 64 bytes); store large proof evidence in your app and pass a reference |
+| `INVALID_ARGUMENT`                     | `suppress`, `recordOptIn`                                   | `field` names a key that is empty or longer than 256 UTF-8 bytes: `contactHash` or `channel` (`suppress`); `contactHash`, `listKey` or `source` (`recordOptIn`). Or `field` is `proof`, over 16384 UTF-8 bytes of its JSON form (`recordOptIn`) | Check the value before calling. Omit `channel` or `listKey` for the global entry instead of passing `""`. Hash contacts to a short fixed-length key (a hex SHA-256 is 64 bytes). Keep `source` a short tag such as `"double-opt-in"` and move long text such as a URL into `proof`. Store large proof evidence in your app and pass a reference |
 | Convex argument validation error       | any method                                                  | An argument has the wrong type, or `reason` is not one of the five `SuppressionReason` values                                 | Pass a `SuppressionReason`; TypeScript catches this at compile time                                      |
 | The error your `proofValidator` throws | `recordOptIn` (before the write), `getOptInProof` (on read) | Your parser rejected `proof`. Both methods reject their promise with it (`recordOptIn` writes nothing); neither throws synchronously, so `await` in a try/catch or `.catch()` on the promise catches it | Fix the proof, or let the parser accept every shape you have stored before                               |
 
@@ -376,10 +376,12 @@ returns that entry if one exists, otherwise `null`). `getOptInProof` returns
   (`JSON.stringify(convexToJson(proof))`). Sizes count bytes, not characters:
   `"é"` is 2 bytes. A larger value makes `suppress` or `recordOptIn` throw
   `INVALID_ARGUMENT` and write nothing.
-- Rows stored by a version before 0.2.0 with a key over 256 UTF-8 bytes stay
-  readable through `isSuppressed`, `isEligible` and `getOptInProof`.
-  `suppress` or `recordOptIn` on such a key throws and leaves the row
-  unchanged; `unsuppress` is not size-checked and still removes it.
+- Rows stored by a version before 0.2.0 with a key over 256 UTF-8 bytes, or a
+  `proof` over 16384 UTF-8 bytes, stay readable through `isSuppressed`,
+  `isEligible` and `getOptInProof`. `suppress` or `recordOptIn` on such a key
+  throws and leaves the row unchanged; `unsuppress` is not size-checked and
+  still removes it. Recording that large `proof` again throws; recording a
+  smaller one replaces it.
 - No expiry, TTL or cron. Entries stay until `unsuppress`; proofs stay until
   replaced. There is no method to list entries, export them or delete a proof.
 - `proof` is stored as any Convex value (no functions or class instances),

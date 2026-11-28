@@ -144,9 +144,11 @@ and pass a reference.
 
 Throws `INVALID_ARGUMENT` with `field` `contactHash`, `listKey` or `source` when
 that value is `""` or longer than 256 UTF-8 bytes, and with `field` `proof` when
-`proof` is over 16384 UTF-8 bytes of its JSON form. A proof stored by an earlier
-version with a longer key stays readable through `getOptInProof`, but
-`recordOptIn` on that key throws and leaves it unchanged.
+`proof` is over 16384 UTF-8 bytes of its JSON form. Keep `source` a short tag
+and put long text such as a URL in `proof`. A proof stored by an earlier version
+with a longer key stays readable through `getOptInProof`, but `recordOptIn` on
+that key throws and leaves it unchanged. A stored `proof` over 16384 bytes also
+stays readable; recording it again throws, and a smaller `proof` replaces it.
 
 ### `getOptInProof`
 
@@ -280,9 +282,10 @@ Everything else is total: a missing entry or proof is `null` or `false`,
 ## Key matching
 
 `contactHash`, `channel` and `listKey` are matched exactly (case- and
-whitespace-sensitive), and each written key is at most 256 UTF-8 bytes. The component does no normalization, trimming or
-plus-address folding. Normalize and hash contacts the same way everywhere, and
-use one spelling per channel and list (always `"email"`, never `"Email"`).
+whitespace-sensitive), and each written key is at most 256 UTF-8 bytes. The
+component does no normalization, trimming or plus-address folding. Normalize and
+hash contacts the same way everywhere, and use one spelling per channel and list
+(always `"email"`, never `"Email"`).
 
 ## Tables and indexes
 
