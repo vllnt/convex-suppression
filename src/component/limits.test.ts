@@ -118,6 +118,35 @@ describe("key size limit: 256 UTF-8 bytes", () => {
   }
 });
 
+describe("key size limit with a 4-byte character", () => {
+  // "😀" is 4 UTF-8 bytes and 2 UTF-16 code units: 64 of them are exactly 256 bytes.
+  const emoji = "😀".repeat(64);
+
+  test("64 emoji pass at 256 bytes; one more byte throws and writes nothing", async () => {
+    expect(bytes(emoji)).toBe(256);
+    expect(bytes(`${emoji}a`)).toBe(257);
+    const t = setup();
+    for (const field of ["contactHash", "channel"] as const) {
+      await t.mutation(api.mutations.suppress, suppressArgs(field, emoji));
+      await expect(
+        t.mutation(api.mutations.suppress, suppressArgs(field, `${emoji}a`)),
+      ).rejects.toEqual(invalid(field));
+    }
+    for (const field of ["contactHash", "listKey", "source"] as const) {
+      await t.mutation(api.mutations.recordOptIn, optInArgs(field, emoji));
+      await expect(
+        t.mutation(api.mutations.recordOptIn, optInArgs(field, `${emoji}a`)),
+      ).rejects.toEqual(invalid(field));
+    }
+    const rows = await t.run(async (ctx) => ({
+      suppressions: await ctx.db.query("suppressions").collect(),
+      optInProofs: await ctx.db.query("optInProofs").collect(),
+    }));
+    expect(rows.suppressions).toHaveLength(2);
+    expect(rows.optInProofs).toHaveLength(3);
+  });
+});
+
 describe("proof size limit: 16384 UTF-8 bytes of its JSON form", () => {
   test("the test proofs sit exactly at and over the limit", () => {
     const jsonBytes = (proof: object) => bytes(JSON.stringify(proof));
@@ -257,6 +286,31 @@ describe("rows stored before the limit stay readable", () => {
       proof: bigProof,
       confirmedAt: 7,
     });
+  });
+
+  test("a short-key row with a proof over 16384 bytes stays readable; re-recording it throws, a smaller proof replaces it", async () => {
+    const t = setup();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("optInProofs", {
+        contactHash: "h",
+        listKey: "news",
+        source: "form",
+        proof: bigProof,
+        confirmedAt: 7,
+      });
+    });
+    const read = () =>
+      t.query(api.queries.getOptInProof, { contactHash: "h", listKey: "news" });
+    expect((await read())?.proof).toEqual(bigProof);
+    await expect(
+      t.mutation(api.mutations.recordOptIn, { ...optInArgs("source", "form"), proof: bigProof }),
+    ).rejects.toEqual(invalid("proof"));
+    expect(await read()).toMatchObject({ proof: bigProof, confirmedAt: 7 });
+    await t.mutation(api.mutations.recordOptIn, {
+      ...optInArgs("source", "form"),
+      proof: { p: "small" },
+    });
+    expect((await read())?.proof).toEqual({ p: "small" });
   });
 
   test("unsuppress is not size-checked and removes a long-key row", async () => {

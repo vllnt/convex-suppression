@@ -2,7 +2,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, components } from "./_generated/api";
 import schema from "./schema";
-import { Suppression } from "../../src/client";
+import { Suppression, type SuppressionReason } from "../../src/client";
 import { register } from "../../src/test";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -676,5 +676,237 @@ describe("suppression — a proofValidator error from recordOptIn is a rejected 
     expect(
       await t.query(api.example.getOptInProof, { contactHash: "c_none", listKey: "news" }),
     ).toBeNull();
+  });
+});
+
+describe("suppression — documented channel, list and reason semantics", () => {
+  test("a global entry wins over a channel entry: isSuppressed returns the global one", async () => {
+    const t = setup();
+    await t.mutation(api.example.suppress, {
+      contactHash: "gw",
+      reason: "bounce",
+      channel: "email",
+    });
+    await t.mutation(api.example.suppress, { contactHash: "gw", reason: "manual" });
+    const hit = await t.query(api.example.isSuppressed, {
+      contactHash: "gw",
+      channel: "email",
+    });
+    expect(hit).toMatchObject({ contactHash: "gw", channel: null, reason: "manual" });
+  });
+
+  test("removing a channel entry leaves the global entry", async () => {
+    const t = setup();
+    await t.mutation(api.example.suppress, { contactHash: "rc", reason: "manual" });
+    await t.mutation(api.example.suppress, {
+      contactHash: "rc",
+      reason: "bounce",
+      channel: "email",
+    });
+    expect(
+      await t.mutation(api.example.unsuppress, { contactHash: "rc", channel: "email" }),
+    ).toBe(true);
+    expect(
+      (await t.query(api.example.isSuppressed, { contactHash: "rc", channel: "email" }))
+        ?.channel,
+    ).toBeNull();
+    expect(
+      await t.query(api.example.isEligible, { contactHash: "rc", channel: "email" }),
+    ).toBe(false);
+  });
+
+  test('"*" as a channel or listKey targets the global entry', async () => {
+    const t = setup();
+    await t.mutation(api.example.suppress, {
+      contactHash: "star",
+      reason: "manual",
+      channel: "*",
+    });
+    expect(
+      (await t.query(api.example.isSuppressed, { contactHash: "star", channel: "sms" }))
+        ?.channel,
+    ).toBeNull();
+    expect(await t.mutation(api.example.unsuppress, { contactHash: "star" })).toBe(true);
+    await t.mutation(api.example.recordOptIn, {
+      contactHash: "star",
+      source: "import",
+      listKey: "*",
+    });
+    expect(
+      (await t.query(api.example.getOptInProof, { contactHash: "star" }))?.listKey,
+    ).toBeNull();
+  });
+
+  test('reason "global" with a channel blocks only that channel', async () => {
+    const t = setup();
+    await t.mutation(api.example.suppress, {
+      contactHash: "rg",
+      reason: "global",
+      channel: "email",
+    });
+    expect(
+      await t.query(api.example.isEligible, { contactHash: "rg", channel: "email" }),
+    ).toBe(false);
+    expect(
+      await t.query(api.example.isEligible, { contactHash: "rg", channel: "sms" }),
+    ).toBe(true);
+    expect(await t.query(api.example.isSuppressed, { contactHash: "rg" })).toBeNull();
+  });
+
+  test("each of the five reasons is recorded; another reason fails argument validation and writes nothing", async () => {
+    const t = setup();
+    const reasons: SuppressionReason[] = [
+      "unsubscribe",
+      "bounce",
+      "complaint",
+      "manual",
+      "global",
+    ];
+    for (const reason of reasons) {
+      await t.mutation(api.example.suppress, { contactHash: "rs", reason, channel: "email" });
+      expect(
+        (await t.query(api.example.isSuppressed, { contactHash: "rs", channel: "email" }))
+          ?.reason,
+      ).toBe(reason);
+    }
+    const dnc = new Suppression(components.suppression);
+    await expect(
+      t.mutation((ctx) =>
+        dnc.suppress(ctx, "rs_bad", "spam" as SuppressionReason, { channel: "email" }),
+      ),
+    ).rejects.toThrow(/Validator error/);
+    expect(
+      await t.query(api.example.isSuppressed, { contactHash: "rs_bad", channel: "email" }),
+    ).toBeNull();
+  });
+
+  test("isEligible: requireOptIn defaults to false and listKey is ignored without it", async () => {
+    const t = setup();
+    expect(
+      await t.query(api.example.isEligible, {
+        contactHash: "ro",
+        channel: "email",
+        listKey: "news",
+      }),
+    ).toBe(true);
+    expect(
+      await t.query(api.example.isEligible, {
+        contactHash: "ro",
+        channel: "email",
+        listKey: "news",
+        requireOptIn: false,
+      }),
+    ).toBe(true);
+  });
+
+  test("isEligible: a global opt-in does not satisfy a named list, and a suppression blocks despite an opt-in", async () => {
+    const t = setup();
+    await t.mutation(api.example.recordOptIn, { contactHash: "go", source: "import" });
+    expect(
+      await t.query(api.example.isEligible, {
+        contactHash: "go",
+        channel: "email",
+        listKey: "news",
+        requireOptIn: true,
+      }),
+    ).toBe(false);
+    expect(
+      await t.query(api.example.isEligible, {
+        contactHash: "go",
+        channel: "email",
+        requireOptIn: true,
+      }),
+    ).toBe(true);
+    await t.mutation(api.example.suppress, {
+      contactHash: "go",
+      reason: "unsubscribe",
+      channel: "email",
+    });
+    expect(
+      await t.query(api.example.isEligible, {
+        contactHash: "go",
+        channel: "email",
+        requireOptIn: true,
+      }),
+    ).toBe(false);
+  });
+
+  test("recording again without proof removes the stored proof, and recordOptIn never removes a suppression", async () => {
+    const t = setup();
+    await t.mutation(api.example.suppress, {
+      contactHash: "rp",
+      reason: "complaint",
+      channel: "email",
+    });
+    await t.mutation(api.example.recordOptIn, {
+      contactHash: "rp",
+      source: "double-opt-in",
+      listKey: "news",
+      proof: { ip: "1.2.3.4" },
+    });
+    await t.mutation(api.example.recordOptIn, {
+      contactHash: "rp",
+      source: "checkbox",
+      listKey: "news",
+    });
+    const proof = await t.query(api.example.getOptInProof, {
+      contactHash: "rp",
+      listKey: "news",
+    });
+    expect(proof?.source).toBe("checkbox");
+    expect(proof?.proof).toBeUndefined();
+    expect(
+      await t.query(api.example.isSuppressed, { contactHash: "rp", channel: "email" }),
+    ).not.toBeNull();
+  });
+
+  test("unsuppress with an empty contactHash returns false; getOptInProof with an empty key returns null", async () => {
+    const t = setup();
+    expect(await t.mutation(api.example.unsuppress, { contactHash: "" })).toBe(false);
+    expect(
+      await t.mutation(api.example.unsuppress, { contactHash: "e", channel: "" }),
+    ).toBe(false);
+    expect(await t.query(api.example.getOptInProof, { contactHash: "" })).toBeNull();
+    expect(
+      await t.query(api.example.getOptInProof, { contactHash: "e", listKey: "" }),
+    ).toBeNull();
+  });
+});
+
+describe("suppression — proofValidator contract", () => {
+  test("the validator's return value is what is stored, and it does not run when proof is unset", async () => {
+    const t = setup();
+    const calls: unknown[] = [];
+    const trimming = new Suppression<{ ip: string }>(components.suppression, {
+      proofValidator: (value) => {
+        calls.push(value);
+        return { ip: (value as { ip: string }).ip.trim() };
+      },
+    });
+    await t.mutation((ctx) =>
+      trimming.recordOptIn(ctx, "pv", { source: "form", proof: { ip: " 1.2.3.4 " } }),
+    );
+    expect(
+      (await t.query(api.example.getOptInProof, { contactHash: "pv" }))?.proof,
+    ).toEqual({ ip: "1.2.3.4" });
+    calls.length = 0;
+    await t.mutation((ctx) => trimming.recordOptIn(ctx, "pv", { source: "form" }));
+    const read = await t.query((ctx) => trimming.getOptInProof(ctx, "pv"));
+    expect(read?.proof).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  test("getOptInProof rejects with the validator's error when a stored proof fails it", async () => {
+    const t = setup();
+    // Stored through the unchecked client, read through the strict one.
+    await t.mutation(api.example.recordOptIn, {
+      contactHash: "stale",
+      source: "form",
+      listKey: "news",
+      proof: { ip: 42 },
+    });
+    await expect(
+      t.query(api.example.getOptInProofStrict, { contactHash: "stale" }),
+    ).rejects.toThrow(/invalid proof/);
   });
 });
