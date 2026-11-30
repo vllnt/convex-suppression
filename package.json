@@ -1,6 +1,6 @@
 {
   "name": "@vllnt/convex-suppression",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "TypeScript Convex component for a do-not-contact suppression list (GDPR, CAN-SPAM): unsubscribes, bounces and complaints by contact hash, plus opt-in proof.",
   "license": "MIT",
   "type": "module",

@@ -27,7 +27,7 @@ export interface SuppressionView {
   channel: string | null;
   /** Why the contact was suppressed (audit only — never changes the effect). */
   reason: SuppressionReason;
-  /** Absolute ms timestamp the suppression was recorded. */
+  /** Absolute ms timestamp of the latest `suppress` of this entry (each one replaces it, and `reason`). */
   createdAt: number;
 }
 

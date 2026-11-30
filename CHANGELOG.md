@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-11-30
+
+### Fixed
+
+- README: the `resubscribeEmail` example now removes only the email entry. Before, it also removed
+  the global entry that `blockEverywhere` wrote, so a contact who re-subscribed to email was opened
+  again on SMS, push and every other channel. A note now says to clear the global entry only as its
+  own explicit action.
+- README and TSDoc: `createdAt` is the time of the latest `suppress` of an entry (a later one
+  replaces it and `reason`). The audit example now names it `lastSuppressedAt` instead of `since`,
+  and Limits and gotchas says to keep your own record if an audit needs the first opt-out.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

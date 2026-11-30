@@ -184,13 +184,15 @@ export const blockEverywhere = internalMutation({
 export const resubscribeEmail = internalMutation({
   args: { contactHash: v.string() },
   returns: v.boolean(),
-  handler: async (ctx, { contactHash }) => {
-    const removedEmail = await dnc.unsuppress(ctx, contactHash, "email");
-    const removedGlobal = await dnc.unsuppress(ctx, contactHash);
-    return removedEmail || removedGlobal;
-  },
+  handler: (ctx, { contactHash }) => dnc.unsuppress(ctx, contactHash, "email"),
 });
 ```
+
+`resubscribeEmail` removes only the email entry. While a global entry from
+`blockEverywhere` exists, the contact stays blocked on every channel, email
+included. Removing the global entry re-opens every channel (SMS, push and the
+rest), so make it its own explicit action, taken only when the contact asks to
+be contactable everywhere again.
 
 Store typed opt-in evidence. `proofValidator` checks `proof` before it is stored
 and again when `getOptInProof` reads it; it must return the value or throw:
@@ -256,13 +258,13 @@ export const why = internalQuery({
   args: { contactHash: v.string(), channel: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ reason: v.string(), since: v.number() }),
+    v.object({ reason: v.string(), lastSuppressedAt: v.number() }),
   ),
   handler: async (ctx, { contactHash, channel }) => {
     const entry = await dnc.isSuppressed(ctx, contactHash, channel);
     return entry === null
       ? null
-      : { reason: entry.reason, since: entry.createdAt };
+      : { reason: entry.reason, lastSuppressedAt: entry.createdAt };
   },
 });
 ```
@@ -361,6 +363,10 @@ with `unsuppress`.
   satisfy a check for a named list.
 - `recordOptIn` does not remove any suppression. `unsuppress` removes one exact
   entry: clearing the global entry leaves channel entries, and the reverse.
+- An entry keeps only the latest `suppress`: suppressing it again replaces its
+  `reason` and `createdAt`, so a replayed bounce after a complaint reads as a
+  bounce from the later time. If an audit needs the first opt-out or complaint,
+  record it in your own table when you call `suppress`.
 - One proof per `(contactHash, listKey)`, the latest. Recording again replaces
   `source`, `proof` and `confirmedAt`; recording again without `proof` removes
   the stored proof. There is no history.

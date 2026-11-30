@@ -695,6 +695,22 @@ describe("suppression — documented channel, list and reason semantics", () => 
     expect(hit).toMatchObject({ contactHash: "gw", channel: null, reason: "manual" });
   });
 
+  test("README resubscribeEmail keeps a blockEverywhere contact blocked on every channel", async () => {
+    const t = setup();
+    // README blockEverywhere, then resubscribeEmail (removes only the email entry).
+    await t.mutation(api.example.suppress, { contactHash: "rs", reason: "manual" });
+    await t.mutation(api.example.suppress, { contactHash: "rs", reason: "bounce", channel: "email" });
+    expect(
+      await t.mutation(api.example.unsuppress, { contactHash: "rs", channel: "email" }),
+    ).toBe(true);
+    for (const channel of ["sms", "push", "email"]) {
+      expect(await t.query(api.example.isEligible, { contactHash: "rs", channel })).toBe(false);
+    }
+    // Only an explicit removal of the global entry re-opens the channels.
+    expect(await t.mutation(api.example.unsuppress, { contactHash: "rs" })).toBe(true);
+    expect(await t.query(api.example.isEligible, { contactHash: "rs", channel: "sms" })).toBe(true);
+  });
+
   test("removing a channel entry leaves the global entry", async () => {
     const t = setup();
     await t.mutation(api.example.suppress, { contactHash: "rc", reason: "manual" });
