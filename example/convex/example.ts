@@ -46,6 +46,17 @@ const suppressionView = v.object({
   createdAt: v.number(),
 });
 
+// What `isSuppressed(..., { includeFirst: true })` returns: the two first-suppress
+// fields are optional (absent on rows stored before 0.3.0).
+const suppressionAuditView = v.object({
+  contactHash: v.string(),
+  channel: v.union(v.string(), v.null()),
+  reason: suppressionReason,
+  createdAt: v.number(),
+  firstReason: v.optional(suppressionReason),
+  firstSuppressedAt: v.optional(v.number()),
+});
+
 const optInProofView = v.object({
   contactHash: v.string(),
   listKey: v.union(v.string(), v.null()),
@@ -75,6 +86,13 @@ export const isSuppressed = query({
   args: { contactHash: v.string(), channel: v.optional(v.string()) },
   returns: v.union(v.null(), suppressionView),
   handler: (ctx, a) => dnc.isSuppressed(ctx, a.contactHash, a.channel),
+});
+
+export const isSuppressedWithFirst = query({
+  args: { contactHash: v.string(), channel: v.optional(v.string()) },
+  returns: v.union(v.null(), suppressionAuditView),
+  handler: (ctx, a) =>
+    dnc.isSuppressed(ctx, a.contactHash, a.channel, { includeFirst: true }),
 });
 
 export const recordOptIn = mutation({

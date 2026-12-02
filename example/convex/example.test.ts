@@ -234,6 +234,42 @@ describe("suppression — idempotency & adversarial", () => {
     expect(hit?.createdAt).toBe(2_000);
   });
 
+  test("re-suppressing keeps the first suppress, read with includeFirst", async () => {
+    const t = setup();
+    vi.setSystemTime(1_000);
+    await t.mutation(api.example.suppress, {
+      contactHash: "first",
+      reason: "complaint",
+      channel: "email",
+    });
+    vi.setSystemTime(9_000);
+    await t.mutation(api.example.suppress, {
+      contactHash: "first",
+      reason: "bounce",
+      channel: "email",
+    });
+    expect(
+      await t.query(api.example.isSuppressedWithFirst, {
+        contactHash: "first",
+        channel: "email",
+      }),
+    ).toEqual({
+      contactHash: "first",
+      channel: "email",
+      reason: "bounce",
+      createdAt: 9_000,
+      firstReason: "complaint",
+      firstSuppressedAt: 1_000,
+    });
+    // Without the option the result is exactly what earlier versions returned.
+    expect(
+      await t.query(api.example.isSuppressed, {
+        contactHash: "first",
+        channel: "email",
+      }),
+    ).toEqual({ contactHash: "first", channel: "email", reason: "bounce", createdAt: 9_000 });
+  });
+
   test("re-recording an opt-in for the same (hash, list) updates in place", async () => {
     const t = setup();
     await t.mutation(api.example.recordOptIn, {

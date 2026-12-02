@@ -86,7 +86,11 @@ Adds `(contactHash, channel)` to the do-not-contact list and stamps `createdAt`.
 
 **Idempotent** on `(contactHash, channel)`: suppressing an existing entry
 replaces its `reason` and refreshes `createdAt` instead of inserting a second
-row, so a replayed bounce or complaint webhook never adds rows.
+row, so a replayed bounce or complaint webhook never adds rows. A new entry
+also stores its reason and time as `firstReason` and `firstSuppressedAt`, which
+no later `suppress` changes (read them with
+[`includeFirst`](#issuppressedoptions)). An entry stored before 0.3.0 has no
+first-suppress fields, and a later `suppress` does not add them.
 
 Throws `INVALID_ARGUMENT` with `field` `contactHash` or `channel` when that
 value is `""` or longer than 256 UTF-8 bytes (bytes, not characters: `"é"` is
@@ -108,9 +112,13 @@ version with a key over 256 UTF-8 bytes. Opt-in proofs are not touched.
 
 ### `isSuppressed`
 
-`isSuppressed(ctx, contactHash, channel?) → Promise<SuppressionView | null>`
+`isSuppressed(ctx, contactHash, channel?, opts?) → Promise<SuppressionView | null>`
 
 - `ctx`: anything with `runQuery` (a query, mutation or action context).
+- `opts`: [`IsSuppressedOptions`](#issuppressedoptions), default `{}`. With
+  `includeFirst: true` the result also has `firstReason` and
+  `firstSuppressedAt` when the entry has them. Without it the result has only
+  `contactHash`, `channel`, `reason` and `createdAt`, as in earlier versions.
 
 Returns the entry that blocks `(contactHash, channel)`, or `null`. With a
 `channel`, it reads the global entry first and returns it if present, then the
@@ -206,11 +214,21 @@ and `proof` at most 16384 UTF-8 bytes of its JSON form.
 `{ channel?: string; listKey?: string; requireOptIn?: boolean }`. `listKey` is
 used only when `requireOptIn` is `true`.
 
+### `IsSuppressedOptions`
+
+`{ includeFirst?: boolean }`. Default `false`. When `true`,
+[`isSuppressed`](#issuppressed) adds `firstReason` and `firstSuppressedAt` to an
+entry that has them.
+
 ### `SuppressionView`
 
-`{ contactHash: string; channel: string | null; reason: SuppressionReason; createdAt: number }`.
+`{ contactHash: string; channel: string | null; reason: SuppressionReason; createdAt: number; firstReason?: SuppressionReason; firstSuppressedAt?: number }`.
 `channel` is `null` for the global entry. `createdAt` is milliseconds since the
-epoch, refreshed on every `suppress` of the same entry.
+epoch, refreshed on every `suppress` of the same entry. `firstReason` and
+`firstSuppressedAt` are the entry's first `suppress` and never change; they are
+returned only with `includeFirst: true`, and are absent for an entry stored
+before 0.3.0 (its first suppress was not recorded, so it is unknown; `reason`
+and `createdAt` still show the latest one).
 
 ### `OptInProofView`
 
@@ -296,7 +314,7 @@ Both tables live in the component's sandbox; no host table is read or written.
 
 | Table          | Fields                                                                       | Index                                         |
 | -------------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
-| `suppressions` | `contactHash`, `channel` (`"*"` = global), `reason`, `createdAt`             | `by_hash_channel` on `[contactHash, channel]` |
+| `suppressions` | `contactHash`, `channel` (`"*"` = global), `reason`, `createdAt`, `firstReason?`, `firstSuppressedAt?` | `by_hash_channel` on `[contactHash, channel]` |
 | `optInProofs`  | `contactHash`, `listKey` (`"*"` = global), `source`, `proof?`, `confirmedAt` | `by_hash_list` on `[contactHash, listKey]`    |
 
 A check reads at most three rows: the global entry, the channel entry and, with

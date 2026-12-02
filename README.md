@@ -101,7 +101,7 @@ Full reference: [docs/API.md](docs/API.md).
 | [`Suppression`](docs/API.md#suppression)                                 | `@vllnt/convex-suppression`                      | Host client: `new Suppression<TProof>(components.suppression, { proofValidator? })` |
 | [`suppress(ctx, contactHash, reason, opts?)`](docs/API.md#suppress)      | `Suppression` method, mutation                   | Add `(contactHash, channel)` to the list; returns `null`                            |
 | [`unsuppress(ctx, contactHash, channel?)`](docs/API.md#unsuppress)       | `Suppression` method, mutation                   | Remove that exact entry; returns `true` if one was removed                          |
-| [`isSuppressed(ctx, contactHash, channel?)`](docs/API.md#issuppressed)   | `Suppression` method, query                      | The matching entry (global first) or `null`                                         |
+| [`isSuppressed(ctx, contactHash, channel?, opts?)`](docs/API.md#issuppressed) | `Suppression` method, query                      | The matching entry (global first) or `null`                                         |
 | [`recordOptIn(ctx, contactHash, opts)`](docs/API.md#recordoptin)         | `Suppression` method, mutation                   | Store the latest opt-in proof for `(contactHash, listKey)`; returns `null`          |
 | [`getOptInProof(ctx, contactHash, listKey?)`](docs/API.md#getoptinproof) | `Suppression` method, query                      | The stored opt-in proof or `null`                                                   |
 | [`isEligible(ctx, contactHash, opts?)`](docs/API.md#iseligible)          | `Suppression` method, query                      | Send gate: not suppressed, and opted in when `requireOptIn`; returns `boolean`      |
@@ -110,6 +110,7 @@ Full reference: [docs/API.md](docs/API.md).
 | [`SuppressOptions`](docs/API.md#suppressoptions)                         | `@vllnt/convex-suppression` (type)               | `{ channel? }`                                                                      |
 | [`RecordOptInOptions`](docs/API.md#recordoptinoptions)                   | `@vllnt/convex-suppression` (type)               | `{ listKey?, source, proof? }`                                                      |
 | [`IsEligibleOptions`](docs/API.md#iseligibleoptions)                     | `@vllnt/convex-suppression` (type)               | `{ channel?, listKey?, requireOptIn? }`                                             |
+| [`IsSuppressedOptions`](docs/API.md#issuppressedoptions)                 | `@vllnt/convex-suppression` (type)               | `{ includeFirst? }`                                                                 |
 | [`SuppressionView`](docs/API.md#suppressionview)                         | `@vllnt/convex-suppression` (type)               | Result of `isSuppressed`                                                            |
 | [`OptInProofView`](docs/API.md#optinproofview)                           | `@vllnt/convex-suppression` (type)               | Result of `getOptInProof`                                                           |
 | [`SuppressionReason`](docs/API.md#suppressionreason)                     | `@vllnt/convex-suppression` (type)               | `"unsubscribe" \| "bounce" \| "complaint" \| "manual" \| "global"`                  |
@@ -258,13 +259,26 @@ export const why = internalQuery({
   args: { contactHash: v.string(), channel: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ reason: v.string(), lastSuppressedAt: v.number() }),
+    v.object({
+      reason: v.string(),
+      lastSuppressedAt: v.number(),
+      // Absent for an entry stored before 0.3.0: its first suppress is unknown.
+      firstReason: v.optional(v.string()),
+      firstSuppressedAt: v.optional(v.number()),
+    }),
   ),
   handler: async (ctx, { contactHash, channel }) => {
-    const entry = await dnc.isSuppressed(ctx, contactHash, channel);
+    const entry = await dnc.isSuppressed(ctx, contactHash, channel, {
+      includeFirst: true,
+    });
     return entry === null
       ? null
-      : { reason: entry.reason, lastSuppressedAt: entry.createdAt };
+      : {
+          reason: entry.reason,
+          lastSuppressedAt: entry.createdAt,
+          firstReason: entry.firstReason,
+          firstSuppressedAt: entry.firstSuppressedAt,
+        };
   },
 });
 ```
@@ -363,10 +377,14 @@ with `unsuppress`.
   satisfy a check for a named list.
 - `recordOptIn` does not remove any suppression. `unsuppress` removes one exact
   entry: clearing the global entry leaves channel entries, and the reverse.
-- An entry keeps only the latest `suppress`: suppressing it again replaces its
-  `reason` and `createdAt`, so a replayed bounce after a complaint reads as a
-  bounce from the later time. If an audit needs the first opt-out or complaint,
-  record it in your own table when you call `suppress`.
+- Suppressing an entry again replaces its `reason` and `createdAt`, so a
+  replayed bounce after a complaint reads as a bounce from the later time. The
+  first suppress is kept as `firstReason` and `firstSuppressedAt`, which
+  `isSuppressed(ctx, hash, channel, { includeFirst: true })` returns. Entries
+  stored before 0.3.0 have no first-suppress fields (they stay absent, even
+  after a later suppress), and `unsuppress` then `suppress` starts a new entry
+  with a new first suppress. For a full history, record each call in your own
+  table.
 - One proof per `(contactHash, listKey)`, the latest. Recording again replaces
   `source`, `proof` and `confirmedAt`; recording again without `proof` removes
   the stored proof. There is no history.

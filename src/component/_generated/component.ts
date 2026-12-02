@@ -79,11 +79,18 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       isSuppressed: FunctionReference<
         "query",
         "internal",
-        { channel: string; contactHash: string },
+        { channel: string; contactHash: string; includeFirst?: boolean },
         null | {
           channel: string | null;
           contactHash: string;
           createdAt: number;
+          firstReason?:
+            | "unsubscribe"
+            | "bounce"
+            | "complaint"
+            | "manual"
+            | "global";
+          firstSuppressedAt?: number;
           reason: "unsubscribe" | "bounce" | "complaint" | "manual" | "global";
         },
         Name

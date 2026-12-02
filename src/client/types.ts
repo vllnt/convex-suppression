@@ -29,6 +29,17 @@ export interface SuppressionView {
   reason: SuppressionReason;
   /** Absolute ms timestamp of the latest `suppress` of this entry (each one replaces it, and `reason`). */
   createdAt: number;
+  /**
+   * Why the entry was first suppressed. Returned only with `includeFirst: true`;
+   * absent for an entry stored before 0.3.0, whose first suppress is unknown.
+   */
+  firstReason?: SuppressionReason;
+  /**
+   * Absolute ms timestamp of the first `suppress` of this entry; a later one never
+   * changes it. Returned only with `includeFirst: true`; absent for an entry
+   * stored before 0.3.0.
+   */
+  firstSuppressedAt?: number;
 }
 
 /** The public view of an opt-in proof returned by {@link Suppression.getOptInProof}. */
@@ -49,6 +60,16 @@ export interface OptInProofView<TProof = unknown> {
 export interface SuppressOptions {
   /** The channel to suppress (`"email"`/`"sms"`/…). Omit for a global suppression. */
   channel?: string;
+}
+
+/** Per-call options for {@link Suppression.isSuppressed}. */
+export interface IsSuppressedOptions {
+  /**
+   * When `true`, also return `firstReason` and `firstSuppressedAt` (the first
+   * `suppress` of the entry) when the entry has them. Default `false`: the result
+   * has only `contactHash`, `channel`, `reason` and `createdAt`.
+   */
+  includeFirst?: boolean;
 }
 
 /** Per-call options for {@link Suppression.recordOptIn}. */
