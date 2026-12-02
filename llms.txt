@@ -27,7 +27,7 @@ removes them). `suppress` and `recordOptIn` are idempotent on `(contactHash,
 channel)` and `(contactHash, listKey)`: they update in place. A re-suppress
 replaces `reason` and `createdAt` but keeps the first one as `firstReason` and
 `firstSuppressedAt`, returned only with `includeFirst: true` and absent on
-entries stored before 0.2.1. `recordOptIn`
+entries stored before 0.3.0. `recordOptIn`
 keeps only the latest proof (no history), removes the stored proof when called
 again without `proof`, and never removes a suppression. `unsuppress` removes one
 exact entry. Keys match exactly (no trimming or case folding). The only error

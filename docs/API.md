@@ -89,7 +89,7 @@ replaces its `reason` and refreshes `createdAt` instead of inserting a second
 row, so a replayed bounce or complaint webhook never adds rows. A new entry
 also stores its reason and time as `firstReason` and `firstSuppressedAt`, which
 no later `suppress` changes (read them with
-[`includeFirst`](#issuppressedoptions)). An entry stored before 0.2.1 has no
+[`includeFirst`](#issuppressedoptions)). An entry stored before 0.3.0 has no
 first-suppress fields, and a later `suppress` does not add them.
 
 Throws `INVALID_ARGUMENT` with `field` `contactHash` or `channel` when that
@@ -227,7 +227,7 @@ entry that has them.
 epoch, refreshed on every `suppress` of the same entry. `firstReason` and
 `firstSuppressedAt` are the entry's first `suppress` and never change; they are
 returned only with `includeFirst: true`, and are absent for an entry stored
-before 0.2.1 (its first suppress was not recorded, so it is unknown; `reason`
+before 0.3.0 (its first suppress was not recorded, so it is unknown; `reason`
 and `createdAt` still show the latest one).
 
 ### `OptInProofView`

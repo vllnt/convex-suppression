@@ -47,7 +47,7 @@ const suppressionView = v.object({
 });
 
 // What `isSuppressed(..., { includeFirst: true })` returns: the two first-suppress
-// fields are optional (absent on rows stored before 0.2.1).
+// fields are optional (absent on rows stored before 0.3.0).
 const suppressionAuditView = v.object({
   contactHash: v.string(),
   channel: v.union(v.string(), v.null()),

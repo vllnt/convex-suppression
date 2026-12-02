@@ -31,13 +31,13 @@ export interface SuppressionView {
   createdAt: number;
   /**
    * Why the entry was first suppressed. Returned only with `includeFirst: true`;
-   * absent for an entry stored before 0.2.1, whose first suppress is unknown.
+   * absent for an entry stored before 0.3.0, whose first suppress is unknown.
    */
   firstReason?: SuppressionReason;
   /**
    * Absolute ms timestamp of the first `suppress` of this entry; a later one never
    * changes it. Returned only with `includeFirst: true`; absent for an entry
-   * stored before 0.2.1.
+   * stored before 0.3.0.
    */
   firstSuppressedAt?: number;
 }

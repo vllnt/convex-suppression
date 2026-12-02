@@ -262,7 +262,7 @@ export const why = internalQuery({
     v.object({
       reason: v.string(),
       lastSuppressedAt: v.number(),
-      // Absent for an entry stored before 0.2.1: its first suppress is unknown.
+      // Absent for an entry stored before 0.3.0: its first suppress is unknown.
       firstReason: v.optional(v.string()),
       firstSuppressedAt: v.optional(v.number()),
     }),
@@ -381,7 +381,7 @@ with `unsuppress`.
   replayed bounce after a complaint reads as a bounce from the later time. The
   first suppress is kept as `firstReason` and `firstSuppressedAt`, which
   `isSuppressed(ctx, hash, channel, { includeFirst: true })` returns. Entries
-  stored before 0.2.1 have no first-suppress fields (they stay absent, even
+  stored before 0.3.0 have no first-suppress fields (they stay absent, even
   after a later suppress), and `unsuppress` then `suppress` starts a new entry
   with a new first suppress. For a full history, record each call in your own
   table.

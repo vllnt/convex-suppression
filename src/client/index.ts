@@ -202,7 +202,7 @@ export class Suppression<TProof = unknown> {
    *
    * Pass `opts.includeFirst: true` to also get `firstReason` and
    * `firstSuppressedAt`, the first suppress of the returned entry (absent for an
-   * entry stored before 0.2.1). Without it the result is unchanged.
+   * entry stored before 0.3.0). Without it the result is unchanged.
    */
   isSuppressed(
     ctx: RunQueryCtx,
