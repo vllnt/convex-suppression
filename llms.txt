@@ -9,7 +9,7 @@ from `@vllnt/convex-suppression/convex.config` and call it through
 `new Suppression<TProof>(components.suppression, { proofValidator? })` from host
 functions: writes need a mutation or action, reads a query, mutation or action. Methods: `suppress(ctx, contactHash, reason,
 { channel? })`, `unsuppress(ctx, contactHash, channel?)`, `isSuppressed(ctx,
-contactHash, channel?)`, `recordOptIn(ctx, contactHash, { listKey?, source,
+contactHash, channel?, { includeFirst? })`, `recordOptIn(ctx, contactHash, { listKey?, source,
 proof? })`, `getOptInProof(ctx, contactHash, listKey?)`, `isEligible(ctx,
 contactHash, { channel?, listKey?, requireOptIn? })`. `reason` is
 `unsubscribe`, `bounce`, `complaint`, `manual` or `global` (audit only; it never
@@ -24,7 +24,10 @@ proof for the exact `listKey` (a global opt-in is not a fallback). It returns
 for an empty `contactHash` and checks only the global entry for an empty
 `channel` (rows 0.1.0 stored with an empty key are still returned; `unsuppress`
 removes them). `suppress` and `recordOptIn` are idempotent on `(contactHash,
-channel)` and `(contactHash, listKey)`: they update in place. `recordOptIn`
+channel)` and `(contactHash, listKey)`: they update in place. A re-suppress
+replaces `reason` and `createdAt` but keeps the first one as `firstReason` and
+`firstSuppressedAt`, returned only with `includeFirst: true` and absent on
+entries stored before 0.2.1. `recordOptIn`
 keeps only the latest proof (no history), removes the stored proof when called
 again without `proof`, and never removes a suppression. `unsuppress` removes one
 exact entry. Keys match exactly (no trimming or case folding). The only error

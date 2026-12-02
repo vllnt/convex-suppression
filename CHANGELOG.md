@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.2.1] - 2026-11-30
 
+### Added
+
+- `suppress` now keeps the first suppress of an entry as `firstReason` and
+  `firstSuppressedAt`; a later suppress still replaces `reason` and `createdAt`
+  but never these. Read them with `isSuppressed(ctx, hash, channel, { includeFirst:
+  true })` (new optional `IsSuppressedOptions`), for example to show the first
+  opt-out or complaint in an audit. Without the option `isSuppressed` returns the
+  same four fields as before. Entries stored before this version have no
+  first-suppress fields; they stay absent rather than being guessed.
+
 ### Changed
 
 - Internal: the privacy check gives the same result on macOS as on Linux (unsupported pattern
@@ -20,7 +30,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   own explicit action.
 - README and TSDoc: `createdAt` is the time of the latest `suppress` of an entry (a later one
   replaces it and `reason`). The audit example now names it `lastSuppressedAt` instead of `since`,
-  and Limits and gotchas says to keep your own record if an audit needs the first opt-out.
+  and Limits and gotchas explains it (see Added for the first-suppress fields).
 
 ## [0.2.0] - 2026-11-28
 

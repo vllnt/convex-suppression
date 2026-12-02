@@ -14,7 +14,9 @@ import { assertKey, assertProofSize, jsonValue, suppressionReason } from "./vali
  * its `reason` and refreshes `createdAt` rather than inserting a duplicate, so a
  * replayed bounce/complaint webhook can never fan the table out. `createdAt` is
  * stamped from the server clock (`Date.now()` inside the handler — never
- * caller-supplied).
+ * caller-supplied). A new entry also stores the same values as `firstReason` and
+ * `firstSuppressedAt`, which a later suppress never changes; an entry stored before
+ * those fields existed keeps having none.
  *
  * Limits: `contactHash` and `channel` are each at most 256 UTF-8 bytes (pass a
  * short fixed-length hash such as a hex SHA-256). An empty or longer key throws
@@ -51,6 +53,8 @@ export const suppress = mutation({
       channel: args.channel,
       reason: args.reason,
       createdAt: now,
+      firstReason: args.reason,
+      firstSuppressedAt: now,
     });
     return null;
   },

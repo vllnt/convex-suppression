@@ -41,7 +41,7 @@ src/
 │   ├── index.ts           # Suppression<TProof> class (consumer-facing API)
 │   └── types.ts           # public TypeScript interfaces
 └── component/
-    ├── schema.ts           # sandboxed tables: suppressions {contactHash, channel, reason, createdAt}, optInProofs {contactHash, listKey, source, proof?, confirmedAt}
+    ├── schema.ts           # sandboxed tables: suppressions {contactHash, channel, reason, createdAt, firstReason?, firstSuppressedAt?}, optInProofs {contactHash, listKey, source, proof?, confirmedAt}
     ├── convex.config.ts    # defineComponent("suppression")
     ├── mutations.ts        # suppress, unsuppress, recordOptIn
     ├── queries.ts          # isSuppressed, getOptInProof, isEligible

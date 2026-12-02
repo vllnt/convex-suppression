@@ -10,7 +10,8 @@ import { jsonValue, suppressionReason } from "./validators.js";
  * opaque `hash(normalize(contact))` — the component never stores a raw email or
  * phone, so a suppression survives erasure of the underlying subject. `channel`
  * holds the host channel (`"email"`/`"sms"`/…) or the `GLOBAL_CHANNEL` sentinel
- * `"*"` for an all-channel suppression. `reason` is recorded for audit. Indexed
+ * `"*"` for an all-channel suppression. `reason` and `createdAt` record the latest
+ * suppress, `firstReason` and `firstSuppressedAt` the first one, for audit. Indexed
  * `by_hash_channel` (the exact-channel and global lookups an `isSuppressed` check
  * makes).
  *
@@ -26,6 +27,10 @@ export default defineSchema({
     channel: v.string(),
     reason: suppressionReason,
     createdAt: v.number(),
+    // The first `suppress` of this entry: set on insert, never patched. Absent on
+    // rows stored before these fields existed (the first suppress is unknown).
+    firstReason: v.optional(suppressionReason),
+    firstSuppressedAt: v.optional(v.number()),
   })
     .index("by_hash_channel", ["contactHash", "channel"]),
 

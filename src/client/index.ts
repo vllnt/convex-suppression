@@ -5,6 +5,7 @@ import type {
 } from "convex/server";
 import type {
   IsEligibleOptions,
+  IsSuppressedOptions,
   OptInProofView,
   Parser,
   RecordOptInOptions,
@@ -58,7 +59,7 @@ export interface SuppressionComponent {
     isSuppressed: FunctionReference<
       "query",
       "internal",
-      { contactHash: string; channel: string },
+      { contactHash: string; channel: string; includeFirst?: boolean },
       SuppressionView | null
     >;
     getOptInProof: FunctionReference<
@@ -198,15 +199,21 @@ export class Suppression<TProof = unknown> {
    * The matching suppression for `(contactHash, channel)`, or `null` if the
    * contact is not suppressed on that channel. A global suppression matches every
    * channel and wins. Omit `channel` to check the global entry only.
+   *
+   * Pass `opts.includeFirst: true` to also get `firstReason` and
+   * `firstSuppressedAt`, the first suppress of the returned entry (absent for an
+   * entry stored before 0.2.1). Without it the result is unchanged.
    */
   isSuppressed(
     ctx: RunQueryCtx,
     contactHash: string,
     channel?: string,
+    opts: IsSuppressedOptions = {},
   ): Promise<SuppressionView | null> {
     return ctx.runQuery(this.component.queries.isSuppressed, {
       contactHash,
       channel: channel ?? GLOBAL_CHANNEL,
+      ...(opts.includeFirst === true ? { includeFirst: true } : {}),
     });
   }
 
@@ -287,6 +294,7 @@ export class Suppression<TProof = unknown> {
 
 export type {
   IsEligibleOptions,
+  IsSuppressedOptions,
   OptInProofView,
   Parser,
   RecordOptInOptions,

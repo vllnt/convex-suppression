@@ -38,13 +38,16 @@ export const suppressionReason = v.union(
  * Public projection of a suppression returned by {@link isSuppressed}. `channel`
  * is the host-supplied channel the entry applies to, or `null` for a global
  * (all-channel) tombstone. `contactHash` is the host's opaque contact hash — never
- * a raw email/phone.
+ * a raw email/phone. `firstReason` / `firstSuppressedAt` are returned only when the
+ * caller passes `includeFirst: true` and the row has them.
  */
 export const suppressionView = v.object({
   contactHash: v.string(),
   channel: v.union(v.string(), v.null()),
   reason: suppressionReason,
   createdAt: v.number(),
+  firstReason: v.optional(suppressionReason),
+  firstSuppressedAt: v.optional(v.number()),
 });
 
 /**
