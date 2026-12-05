@@ -276,8 +276,12 @@ export const why = internalQuery({
       : {
           reason: entry.reason,
           lastSuppressedAt: entry.createdAt,
-          firstReason: entry.firstReason,
-          firstSuppressedAt: entry.firstSuppressedAt,
+          ...(entry.firstReason === undefined
+            ? {}
+            : { firstReason: entry.firstReason }),
+          ...(entry.firstSuppressedAt === undefined
+            ? {}
+            : { firstSuppressedAt: entry.firstSuppressedAt }),
         };
   },
 });
