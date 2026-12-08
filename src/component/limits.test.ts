@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
+
 import { api } from "./_generated/api.js";
 import schema from "./schema.js";
 
@@ -9,11 +10,15 @@ import schema from "./schema.js";
 const modules = import.meta.glob("./**/*.ts");
 const setup = () => convexTest(schema, modules);
 
+/** A proof whose Convex JSON form is 40 bytes plus `n` (see the bigint test). */
+const pad = (n: number) => ({ n: 1n, p: "x".repeat(n) });
 const bytes = (value: string) => new TextEncoder().encode(value).length;
-const invalid = (field: string) =>
-  expect.objectContaining({ data: { code: "INVALID_ARGUMENT", field } });
+/** Matches the `ConvexError` a key or proof check throws for `field`. */
+function invalid(field: string): unknown {
+  return expect.objectContaining({ data: { code: "INVALID_ARGUMENT", field } });
+}
 
-// Keys at exactly 256 UTF-8 bytes, and one byte more. "é" is 2 bytes, 1 character:
+// Keys at 256 UTF-8 bytes, and one byte more. "é" is 2 bytes, 1 character:
 // the multi-byte values prove the limit counts bytes, not characters.
 const atLimit = ["a".repeat(256), "é".repeat(128), `${"é".repeat(127)}aa`];
 const overLimit = [
@@ -22,28 +27,32 @@ const overLimit = [
   "é".repeat(129), // 258 bytes, only 129 characters
 ];
 
-const suppressArgs = (field: "contactHash" | "channel", key: string) => ({
-  contactHash: "h",
+// `[field]: key` must come after the defaults it replaces. A spread keeps it
+// there: the sort rules never move a key across a spread.
+const SUPPRESS_DEFAULTS = {
   channel: "email",
+  contactHash: "h",
   reason: "manual" as const,
+};
+const suppressArgs = (field: "channel" | "contactHash", key: string) => ({
+  ...SUPPRESS_DEFAULTS,
   [field]: key,
 });
 
-const optInArgs = (field: "contactHash" | "listKey" | "source", key: string) => ({
-  contactHash: "h",
-  listKey: "news",
-  source: "form",
-  [field]: key,
-});
+const OPT_IN_DEFAULTS = { contactHash: "h", listKey: "news", source: "form" };
+const optInArgs = (
+  field: "contactHash" | "listKey" | "source",
+  key: string,
+) => ({ ...OPT_IN_DEFAULTS, [field]: key });
 
 // `{"p":"…"}` is 8 bytes of JSON around the string.
 const proofOf = (payload: string) => ({ p: payload });
 const proofAtLimit = [
-  proofOf("x".repeat(16376)),
+  proofOf("x".repeat(16_376)),
   proofOf("é".repeat(8188)), // 16384 bytes, 8196 characters
 ];
 const proofOverLimit = [
-  proofOf("x".repeat(16377)),
+  proofOf("x".repeat(16_377)),
   proofOf(`${"é".repeat(8188)}x`), // 16385 bytes
   proofOf("é".repeat(8189)), // 16386 bytes, only 8197 characters
 ];
@@ -62,8 +71,8 @@ describe("key size limit: 256 UTF-8 bytes", () => {
         const args = suppressArgs(field, key);
         await t.mutation(api.mutations.suppress, args);
         const hit = await t.query(api.queries.isSuppressed, {
-          contactHash: args.contactHash,
           channel: args.channel,
+          contactHash: args.contactHash,
         });
         expect(hit?.[field]).toBe(key);
       }
@@ -78,8 +87,8 @@ describe("key size limit: 256 UTF-8 bytes", () => {
         );
         expect(
           await t.query(api.queries.isSuppressed, {
-            contactHash: args.contactHash,
             channel: args.channel,
+            contactHash: args.contactHash,
           }),
         ).toBeNull();
       }
@@ -104,9 +113,9 @@ describe("key size limit: 256 UTF-8 bytes", () => {
       const t = setup();
       for (const key of overLimit) {
         const args = optInArgs(field, key);
-        await expect(t.mutation(api.mutations.recordOptIn, args)).rejects.toEqual(
-          invalid(field),
-        );
+        await expect(
+          t.mutation(api.mutations.recordOptIn, args),
+        ).rejects.toEqual(invalid(field));
         expect(
           await t.query(api.queries.getOptInProof, {
             contactHash: args.contactHash,
@@ -119,7 +128,7 @@ describe("key size limit: 256 UTF-8 bytes", () => {
 });
 
 describe("key size limit with a 4-byte character", () => {
-  // "😀" is 4 UTF-8 bytes and 2 UTF-16 code units: 64 of them are exactly 256 bytes.
+  // "😀" is 4 UTF-8 bytes and 2 UTF-16 code units: 64 of them make 256 bytes.
   const emoji = "😀".repeat(64);
 
   test("64 emoji pass at 256 bytes; one more byte throws and writes nothing", async () => {
@@ -139,8 +148,8 @@ describe("key size limit with a 4-byte character", () => {
       ).rejects.toEqual(invalid(field));
     }
     const rows = await t.run(async (ctx) => ({
-      suppressions: await ctx.db.query("suppressions").collect(),
       optInProofs: await ctx.db.query("optInProofs").collect(),
+      suppressions: await ctx.db.query("suppressions").collect(),
     }));
     expect(rows.suppressions).toHaveLength(2);
     expect(rows.optInProofs).toHaveLength(3);
@@ -150,8 +159,8 @@ describe("key size limit with a 4-byte character", () => {
 describe("proof size limit: 16384 UTF-8 bytes of its JSON form", () => {
   test("the test proofs sit exactly at and over the limit", () => {
     const jsonBytes = (proof: object) => bytes(JSON.stringify(proof));
-    expect(proofAtLimit.map(jsonBytes)).toEqual([16384, 16384]);
-    expect(proofOverLimit.map(jsonBytes)).toEqual([16385, 16385, 16386]);
+    expect(proofAtLimit.map(jsonBytes)).toEqual([16_384, 16_384]);
+    expect(proofOverLimit.map(jsonBytes)).toEqual([16_385, 16_385, 16_386]);
     // The last one is under the limit in characters: only a byte count rejects it.
     expect(JSON.stringify(proofOverLimit[2]).length).toBe(8197);
   });
@@ -159,7 +168,10 @@ describe("proof size limit: 16384 UTF-8 bytes of its JSON form", () => {
   test("recordOptIn accepts a proof of exactly 16384 bytes", async () => {
     const t = setup();
     for (const proof of proofAtLimit) {
-      await t.mutation(api.mutations.recordOptIn, { ...optInArgs("source", "form"), proof });
+      await t.mutation(api.mutations.recordOptIn, {
+        ...optInArgs("source", "form"),
+        proof,
+      });
       const stored = await t.query(api.queries.getOptInProof, {
         contactHash: "h",
         listKey: "news",
@@ -172,11 +184,17 @@ describe("proof size limit: 16384 UTF-8 bytes of its JSON form", () => {
     const t = setup();
     for (const proof of proofOverLimit) {
       await expect(
-        t.mutation(api.mutations.recordOptIn, { ...optInArgs("source", "form"), proof }),
+        t.mutation(api.mutations.recordOptIn, {
+          ...optInArgs("source", "form"),
+          proof,
+        }),
       ).rejects.toEqual(invalid("proof"));
     }
     expect(
-      await t.query(api.queries.getOptInProof, { contactHash: "h", listKey: "news" }),
+      await t.query(api.queries.getOptInProof, {
+        contactHash: "h",
+        listKey: "news",
+      }),
     ).toBeNull();
   });
 
@@ -184,15 +202,14 @@ describe("proof size limit: 16384 UTF-8 bytes of its JSON form", () => {
     const t = setup();
     // convexToJson(1n) is {"$integer":"AQAAAAAAAAA="}, so
     // {"n":{"$integer":"AQAAAAAAAAA="},"p":"…"} is 40 bytes around the string.
-    const pad = (n: number) => ({ n: 1n, p: "x".repeat(n) });
     await t.mutation(api.mutations.recordOptIn, {
       ...optInArgs("source", "form"),
-      proof: pad(16384 - 40),
+      proof: pad(16_384 - 40),
     });
     await expect(
       t.mutation(api.mutations.recordOptIn, {
         ...optInArgs("source", "form"),
-        proof: pad(16384 - 39),
+        proof: pad(16_384 - 39),
       }),
     ).rejects.toEqual(invalid("proof"));
   });
@@ -203,23 +220,23 @@ describe("rows stored before the limit stay readable", () => {
   const longChannel = "é".repeat(200); // 400 bytes
   const longList = "l".repeat(1000);
   const longSource = "s".repeat(257);
-  const bigProof = { p: "x".repeat(20000) };
+  const bigProof = { p: "x".repeat(20_000) };
 
   async function seed() {
     const t = setup();
     await t.run(async (ctx) => {
       await ctx.db.insert("suppressions", {
-        contactHash: longHash,
         channel: longChannel,
-        reason: "bounce",
+        contactHash: longHash,
         createdAt: 5,
+        reason: "bounce",
       });
       await ctx.db.insert("optInProofs", {
+        confirmedAt: 7,
         contactHash: longHash,
         listKey: longList,
-        source: longSource,
         proof: bigProof,
-        confirmedAt: 7,
+        source: longSource,
       });
     });
     return t;
@@ -228,12 +245,20 @@ describe("rows stored before the limit stay readable", () => {
   test("isSuppressed, isEligible and getOptInProof read long-key rows", async () => {
     const t = await seed();
     expect(
-      await t.query(api.queries.isSuppressed, { contactHash: longHash, channel: longChannel }),
-    ).toEqual({ contactHash: longHash, channel: longChannel, reason: "bounce", createdAt: 5 });
+      await t.query(api.queries.isSuppressed, {
+        channel: longChannel,
+        contactHash: longHash,
+      }),
+    ).toEqual({
+      channel: longChannel,
+      contactHash: longHash,
+      createdAt: 5,
+      reason: "bounce",
+    });
     expect(
       await t.query(api.queries.isEligible, {
-        contactHash: longHash,
         channel: longChannel,
+        contactHash: longHash,
         listKey: longList,
         requireOptIn: false,
       }),
@@ -241,20 +266,23 @@ describe("rows stored before the limit stay readable", () => {
     // Another channel is not suppressed, and the long-key opt-in satisfies the gate.
     expect(
       await t.query(api.queries.isEligible, {
-        contactHash: longHash,
         channel: "email",
+        contactHash: longHash,
         listKey: longList,
         requireOptIn: true,
       }),
     ).toBe(true);
     expect(
-      await t.query(api.queries.getOptInProof, { contactHash: longHash, listKey: longList }),
+      await t.query(api.queries.getOptInProof, {
+        contactHash: longHash,
+        listKey: longList,
+      }),
     ).toEqual({
+      confirmedAt: 7,
       contactHash: longHash,
       listKey: longList,
-      source: longSource,
       proof: bigProof,
-      confirmedAt: 7,
+      source: longSource,
     });
   });
 
@@ -262,8 +290,8 @@ describe("rows stored before the limit stay readable", () => {
     const t = await seed();
     await expect(
       t.mutation(api.mutations.suppress, {
-        contactHash: longHash,
         channel: longChannel,
+        contactHash: longHash,
         reason: "complaint",
       }),
     ).rejects.toEqual(invalid("contactHash"));
@@ -275,16 +303,19 @@ describe("rows stored before the limit stay readable", () => {
       }),
     ).rejects.toEqual(invalid("contactHash"));
     const rows = await t.run(async (ctx) => ({
-      suppressions: await ctx.db.query("suppressions").collect(),
       optInProofs: await ctx.db.query("optInProofs").collect(),
+      suppressions: await ctx.db.query("suppressions").collect(),
     }));
     expect(rows.suppressions).toHaveLength(1);
-    expect(rows.suppressions[0]).toMatchObject({ reason: "bounce", createdAt: 5 });
+    expect(rows.suppressions[0]).toMatchObject({
+      createdAt: 5,
+      reason: "bounce",
+    });
     expect(rows.optInProofs).toHaveLength(1);
     expect(rows.optInProofs[0]).toMatchObject({
-      source: longSource,
-      proof: bigProof,
       confirmedAt: 7,
+      proof: bigProof,
+      source: longSource,
     });
   });
 
@@ -292,95 +323,152 @@ describe("rows stored before the limit stay readable", () => {
     const t = setup();
     await t.run(async (ctx) => {
       await ctx.db.insert("optInProofs", {
+        confirmedAt: 7,
         contactHash: "h",
         listKey: "news",
-        source: "form",
         proof: bigProof,
-        confirmedAt: 7,
+        source: "form",
       });
     });
     const read = () =>
       t.query(api.queries.getOptInProof, { contactHash: "h", listKey: "news" });
-    expect((await read())?.proof).toEqual(bigProof);
+    const stored = await read();
+    expect(stored?.proof).toEqual(bigProof);
     await expect(
-      t.mutation(api.mutations.recordOptIn, { ...optInArgs("source", "form"), proof: bigProof }),
+      t.mutation(api.mutations.recordOptIn, {
+        ...optInArgs("source", "form"),
+        proof: bigProof,
+      }),
     ).rejects.toEqual(invalid("proof"));
-    expect(await read()).toMatchObject({ proof: bigProof, confirmedAt: 7 });
+    expect(await read()).toMatchObject({ confirmedAt: 7, proof: bigProof });
     await t.mutation(api.mutations.recordOptIn, {
       ...optInArgs("source", "form"),
       proof: { p: "small" },
     });
-    expect((await read())?.proof).toEqual({ p: "small" });
+    const replaced = await read();
+    expect(replaced?.proof).toEqual({ p: "small" });
   });
 
   test("rows 0.1.0 stored with an empty key: isSuppressed and getOptInProof return them, unsuppress removes them", async () => {
     const t = setup();
     await t.run(async (ctx) => {
       await ctx.db.insert("suppressions", {
-        contactHash: "",
         channel: "email",
-        reason: "bounce",
+        contactHash: "",
         createdAt: 1,
+        reason: "bounce",
       });
       await ctx.db.insert("suppressions", {
-        contactHash: "h",
         channel: "",
-        reason: "manual",
+        contactHash: "h",
         createdAt: 2,
+        reason: "manual",
       });
       await ctx.db.insert("optInProofs", {
+        confirmedAt: 3,
         contactHash: "",
         listKey: "news",
         source: "form",
-        confirmedAt: 3,
       });
       await ctx.db.insert("optInProofs", {
+        confirmedAt: 4,
         contactHash: "h",
         listKey: "",
         source: "import",
-        confirmedAt: 4,
       });
     });
     expect(
-      await t.query(api.queries.isSuppressed, { contactHash: "", channel: "email" }),
-    ).toEqual({ contactHash: "", channel: "email", reason: "bounce", createdAt: 1 });
+      await t.query(api.queries.isSuppressed, {
+        channel: "email",
+        contactHash: "",
+      }),
+    ).toEqual({
+      channel: "email",
+      contactHash: "",
+      createdAt: 1,
+      reason: "bounce",
+    });
     expect(
-      await t.query(api.queries.isSuppressed, { contactHash: "h", channel: "" }),
-    ).toEqual({ contactHash: "h", channel: "", reason: "manual", createdAt: 2 });
+      await t.query(api.queries.isSuppressed, {
+        channel: "",
+        contactHash: "h",
+      }),
+    ).toEqual({
+      channel: "",
+      contactHash: "h",
+      createdAt: 2,
+      reason: "manual",
+    });
     expect(
-      await t.query(api.queries.getOptInProof, { contactHash: "", listKey: "news" }),
-    ).toMatchObject({ contactHash: "", listKey: "news", source: "form", confirmedAt: 3 });
+      await t.query(api.queries.getOptInProof, {
+        contactHash: "",
+        listKey: "news",
+      }),
+    ).toMatchObject({
+      confirmedAt: 3,
+      contactHash: "",
+      listKey: "news",
+      source: "form",
+    });
     expect(
-      await t.query(api.queries.getOptInProof, { contactHash: "h", listKey: "" }),
-    ).toMatchObject({ contactHash: "h", listKey: "", source: "import", confirmedAt: 4 });
+      await t.query(api.queries.getOptInProof, {
+        contactHash: "h",
+        listKey: "",
+      }),
+    ).toMatchObject({
+      confirmedAt: 4,
+      contactHash: "h",
+      listKey: "",
+      source: "import",
+    });
     // The send gate still fails closed on an empty key.
     expect(
       await t.query(api.queries.isEligible, {
-        contactHash: "",
         channel: "email",
+        contactHash: "",
         listKey: "news",
         requireOptIn: false,
       }),
     ).toBe(false);
     expect(
-      await t.mutation(api.mutations.unsuppress, { contactHash: "", channel: "email" }),
+      await t.mutation(api.mutations.unsuppress, {
+        channel: "email",
+        contactHash: "",
+      }),
     ).toBe(true);
     expect(
-      await t.mutation(api.mutations.unsuppress, { contactHash: "h", channel: "" }),
+      await t.mutation(api.mutations.unsuppress, {
+        channel: "",
+        contactHash: "h",
+      }),
     ).toBe(true);
     expect(
-      await t.query(api.queries.isSuppressed, { contactHash: "", channel: "email" }),
+      await t.query(api.queries.isSuppressed, {
+        channel: "email",
+        contactHash: "",
+      }),
     ).toBeNull();
-    expect(await t.query(api.queries.isSuppressed, { contactHash: "h", channel: "" })).toBeNull();
+    expect(
+      await t.query(api.queries.isSuppressed, {
+        channel: "",
+        contactHash: "h",
+      }),
+    ).toBeNull();
   });
 
   test("unsuppress is not size-checked and removes a long-key row", async () => {
     const t = await seed();
     expect(
-      await t.mutation(api.mutations.unsuppress, { contactHash: longHash, channel: longChannel }),
+      await t.mutation(api.mutations.unsuppress, {
+        channel: longChannel,
+        contactHash: longHash,
+      }),
     ).toBe(true);
     expect(
-      await t.query(api.queries.isSuppressed, { contactHash: longHash, channel: longChannel }),
+      await t.query(api.queries.isSuppressed, {
+        channel: longChannel,
+        contactHash: longHash,
+      }),
     ).toBeNull();
   });
 });

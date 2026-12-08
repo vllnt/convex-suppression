@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+
 import { jsonValue, suppressionReason } from "./validators.js";
 
 /**
@@ -22,23 +23,22 @@ import { jsonValue, suppressionReason } from "./validators.js";
  * `by_hash_list` (the exact lookup `getOptInProof`/`isEligible` make).
  */
 export default defineSchema({
-  suppressions: defineTable({
+  optInProofs: defineTable({
+    confirmedAt: v.number(),
     contactHash: v.string(),
+    listKey: v.string(),
+    proof: v.optional(jsonValue),
+    source: v.string(),
+  }).index("by_hash_list", ["contactHash", "listKey"]),
+
+  suppressions: defineTable({
     channel: v.string(),
-    reason: suppressionReason,
+    contactHash: v.string(),
     createdAt: v.number(),
     // The first `suppress` of this entry: set on insert, never patched. Absent on
     // rows stored before these fields existed (the first suppress is unknown).
     firstReason: v.optional(suppressionReason),
     firstSuppressedAt: v.optional(v.number()),
-  })
-    .index("by_hash_channel", ["contactHash", "channel"]),
-
-  optInProofs: defineTable({
-    contactHash: v.string(),
-    listKey: v.string(),
-    source: v.string(),
-    proof: v.optional(jsonValue),
-    confirmedAt: v.number(),
-  }).index("by_hash_list", ["contactHash", "listKey"]),
+    reason: suppressionReason,
+  }).index("by_hash_channel", ["contactHash", "channel"]),
 });

@@ -1,6 +1,12 @@
-import { v } from "convex/values";
+import { v, type Value } from "convex/values";
+
 import { mutation } from "./_generated/server.js";
-import { assertKey, assertProofSize, jsonValue, suppressionReason } from "./validators.js";
+import {
+  assertKey,
+  assertProofSize,
+  jsonValue,
+  suppressionReason,
+} from "./validators.js";
 
 /**
  * Suppress a `(contactHash, channel)` — add it to the do-not-contact list. The
@@ -26,11 +32,10 @@ import { assertKey, assertProofSize, jsonValue, suppressionReason } from "./vali
  */
 export const suppress = mutation({
   args: {
-    contactHash: v.string(),
     channel: v.string(),
+    contactHash: v.string(),
     reason: suppressionReason,
   },
-  returns: v.null(),
   handler: async (ctx, args) => {
     assertKey("contactHash", args.contactHash);
     assertKey("channel", args.channel);
@@ -43,21 +48,22 @@ export const suppress = mutation({
     const now = Date.now();
     if (existing !== null) {
       await ctx.db.patch("suppressions", existing._id, {
-        reason: args.reason,
         createdAt: now,
+        reason: args.reason,
       });
       return null;
     }
     await ctx.db.insert("suppressions", {
-      contactHash: args.contactHash,
       channel: args.channel,
-      reason: args.reason,
+      contactHash: args.contactHash,
       createdAt: now,
       firstReason: args.reason,
       firstSuppressedAt: now,
+      reason: args.reason,
     });
     return null;
   },
+  returns: v.null(),
 });
 
 /**
@@ -70,8 +76,7 @@ export const suppress = mutation({
  * the 256-UTF-8-byte limit can still be removed.
  */
 export const unsuppress = mutation({
-  args: { contactHash: v.string(), channel: v.string() },
-  returns: v.boolean(),
+  args: { channel: v.string(), contactHash: v.string() },
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("suppressions")
@@ -85,14 +90,15 @@ export const unsuppress = mutation({
     await ctx.db.delete("suppressions", existing._id);
     return true;
   },
+  returns: v.boolean(),
 });
 
 /**
  * Record an opt-in proof for a `(contactHash, listKey)` — the legal evidence that
  * this contact confirmed receiving mail/messages for one list/purpose (a double
  * opt-in, an explicit checkbox, an import with consent). `listKey` scopes the
- * proof to one list or holds the global sentinel; `source` tags how it was
- * captured; `proof` is opaque host evidence (IP, token ref, form snapshot) narrowed
+ * proof to one list or holds the global sentinel; `source` names the capture
+ * method; `proof` is opaque host evidence (IP, token ref, form snapshot) narrowed
  * by the host's validator at the client boundary.
  *
  * Idempotent on `(contactHash, listKey)`: a second confirmation updates `source`,
@@ -111,15 +117,15 @@ export const recordOptIn = mutation({
   args: {
     contactHash: v.string(),
     listKey: v.string(),
-    source: v.string(),
     proof: v.optional(jsonValue),
+    source: v.string(),
   },
-  returns: v.null(),
   handler: async (ctx, args) => {
     assertKey("contactHash", args.contactHash);
     assertKey("listKey", args.listKey);
     assertKey("source", args.source);
-    assertProofSize(args.proof);
+    const proof: undefined | Value = args.proof;
+    assertProofSize(proof);
     const existing = await ctx.db
       .query("optInProofs")
       .withIndex("by_hash_list", (q) =>
@@ -129,19 +135,20 @@ export const recordOptIn = mutation({
     const now = Date.now();
     if (existing !== null) {
       await ctx.db.patch("optInProofs", existing._id, {
-        source: args.source,
-        proof: args.proof,
         confirmedAt: now,
+        proof: args.proof,
+        source: args.source,
       });
       return null;
     }
     await ctx.db.insert("optInProofs", {
+      confirmedAt: now,
       contactHash: args.contactHash,
       listKey: args.listKey,
-      source: args.source,
       proof: args.proof,
-      confirmedAt: now,
+      source: args.source,
     });
     return null;
   },
+  returns: v.null(),
 });

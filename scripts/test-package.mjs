@@ -12,10 +12,11 @@
 //       and every README and docs/ TypeScript example type-checks against the
 //       installed package in a stub Convex host; the README test examples run
 //       in a second Vitest run under the README's own vitest.config.mts.
-// Each Vitest run asserts how many test files and tests passed, so a config
+// Each Vitest run asserts the number of test files and tests that passed, so a config
 // that skips a file fails.
 // The consumer project is removed at the end, pass or fail.
 import { execFileSync } from "node:child_process";
+import console from "node:console";
 import {
   copyFileSync,
   mkdirSync,
@@ -36,12 +37,17 @@ import {
 } from "./check-documentation.mjs";
 
 const root = process.cwd();
+/** @type {{ name: string, packageManager: string, pnpm: { overrides: Record<string, string> } }} */
 const { name, packageManager, pnpm } = JSON.parse(
   readFileSync("package.json", "utf8"),
 );
 
-/** Installed dev version of a package, as an install spec for the consumer. */
-const devSpec = (dependency) => {
+/**
+ * Installed dev version of a package, as an install spec for the consumer.
+ * @param {string} dependency package name
+ */
+const developmentSpec = (dependency) => {
+  /** @type {{ name: string, version: string }} */
   const installed = JSON.parse(
     readFileSync(
       join(root, "node_modules", dependency, "package.json"),
@@ -54,11 +60,18 @@ const devSpec = (dependency) => {
 };
 
 const consumer = mkdtempSync(join(tmpdir(), "suppression-consumer-"));
+/**
+ * @param {string} command
+ * @param {string[]} arguments_
+ * @param {string} [cwd]
+ */
 const run = (command, arguments_, cwd = consumer) =>
   execFileSync(command, arguments_, { cwd, stdio: "inherit" });
 /**
  * Runs `vitest run` with a JSON report and fails unless every test passed and
- * exactly `files` test files (and `tests` tests, when given) ran.
+ * the expected `files` test files (and `tests` tests, when given) ran.
+ * @param {string[]} arguments_ extra `vitest run` arguments
+ * @param {{ files: number, tests?: number }} expected counts that must have run
  */
 const vitest = (arguments_, expected) => {
   const report = join(consumer, `vitest-report-${String(Date.now())}.json`);
@@ -71,6 +84,7 @@ const vitest = (arguments_, expected) => {
     "--reporter=json",
     `--outputFile.json=${report}`,
   ]);
+  /** @type {{ numFailedTests: number, numPassedTests: number, numTotalTests: number, testResults: unknown[] }} */
   const result = JSON.parse(readFileSync(report, "utf8"));
   const files = result.testResults.length;
   if (
@@ -85,6 +99,10 @@ const vitest = (arguments_, expected) => {
     );
   }
 };
+/**
+ * @param {string} path consumer-relative file path
+ * @param {string} text file contents
+ */
 const write = (path, text) => {
   mkdirSync(dirname(join(consumer, path)), { recursive: true });
   writeFileSync(join(consumer, path), `${text.trim()}\n`);
@@ -126,8 +144,6 @@ try {
   write(
     "package.json",
     JSON.stringify({
-      private: true,
-      type: "module",
       // Same pnpm as this repo, so Corepack in CI does not fetch a newer one.
       packageManager,
       // Same overrides as this repo; pnpm reads them from package.json.
@@ -135,6 +151,8 @@ try {
         ignoredBuiltDependencies: ["esbuild"],
         overrides: pnpm.overrides,
       },
+      private: true,
+      type: "module",
     }),
   );
   // Same release-age gate as this repo; pnpm 10 reads it only from this file.
@@ -152,7 +170,7 @@ try {
       "vite",
       "typescript",
       "@edge-runtime/vm",
-    ].map(devSpec),
+    ].map(developmentSpec),
   ]);
 
   // (b) Every runtime entry point loads in Node.
@@ -336,10 +354,10 @@ export default defineConfig({
     "convex/dnc.ts",
     "convex/dnc.test.ts",
   ];
-  for (const resolution of [
+  [
     ["--module", "NodeNext", "--moduleResolution", "NodeNext"],
     ["--module", "ESNext", "--moduleResolution", "Bundler"],
-  ]) {
+  ].forEach((resolution) => {
     run("pnpm", [
       "exec",
       "tsc",
@@ -352,7 +370,7 @@ export default defineConfig({
       ...resolution,
       ...files,
     ]);
-  }
+  });
 
   // (e) The docs examples import `./_generated/api` like a Convex app does, so
   // they type-check under Bundler resolution only.
@@ -382,7 +400,7 @@ export default defineConfig({
       files: readmeTests.length,
     },
   );
-  console.log(
+  console.info(
     "OK    package test: tarball, imports, types, register and docs contract",
   );
 } finally {

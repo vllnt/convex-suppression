@@ -3,7 +3,7 @@ import { ConvexError, convexToJson, v, type Value } from "convex/values";
 /** Largest accepted key (`contactHash`/`channel`/`listKey`/`source`), in UTF-8 bytes. */
 const MAX_KEY_BYTES = 256;
 /** Largest accepted opt-in `proof`, in UTF-8 bytes of `JSON.stringify(convexToJson(proof))`. */
-const MAX_PROOF_BYTES = 16384;
+const MAX_PROOF_BYTES = 16_384;
 
 const utf8 = new TextEncoder();
 
@@ -15,7 +15,7 @@ function utf8Bytes(value: string): number {
 /**
  * Opaque host-owned legal evidence attached to an opt-in proof — e.g. the IP,
  * user-agent, double-opt-in token ref, or form snapshot the host captured at
- * confirmation. The component never inspects it; it is last-resort arbitrary data,
+ * confirmation. The component never inspects it; it holds last-resort arbitrary data,
  * aliased here rather than left bare in function signatures. The host narrows it at
  * the {@link Suppression} client boundary via an optional `proofValidator` parser.
  *
@@ -42,12 +42,12 @@ export const suppressionReason = v.union(
  * caller passes `includeFirst: true` and the row has them.
  */
 export const suppressionView = v.object({
-  contactHash: v.string(),
   channel: v.union(v.string(), v.null()),
-  reason: suppressionReason,
+  contactHash: v.string(),
   createdAt: v.number(),
   firstReason: v.optional(suppressionReason),
   firstSuppressedAt: v.optional(v.number()),
+  reason: suppressionReason,
 });
 
 /**
@@ -56,11 +56,11 @@ export const suppressionView = v.object({
  * `source` tags how the opt-in was captured; `proof` is opaque host evidence.
  */
 export const optInProofView = v.object({
+  confirmedAt: v.number(),
   contactHash: v.string(),
   listKey: v.union(v.string(), v.null()),
-  source: v.string(),
   proof: v.optional(jsonValue),
-  confirmedAt: v.number(),
+  source: v.string(),
 });
 
 /**
@@ -82,7 +82,7 @@ export function assertKey(field: string, value: string): void {
  * (`JSON.stringify(convexToJson(proof))`); an absent proof passes. Throws
  * `ConvexError({ code: "INVALID_ARGUMENT", field: "proof" })`.
  */
-export function assertProofSize(proof: Value | undefined): void {
+export function assertProofSize(proof: undefined | Value): void {
   if (
     proof !== undefined &&
     utf8Bytes(JSON.stringify(convexToJson(proof))) > MAX_PROOF_BYTES

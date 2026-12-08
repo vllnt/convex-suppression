@@ -3,6 +3,9 @@ import type {
   FunctionReference,
   FunctionReturnType,
 } from "convex/server";
+
+import { GLOBAL_CHANNEL } from "../shared.js";
+
 import type {
   IsEligibleOptions,
   IsSuppressedOptions,
@@ -14,7 +17,6 @@ import type {
   SuppressionView,
   SuppressOptions,
 } from "./types.js";
-import { GLOBAL_CHANNEL } from "../shared.js";
 
 /**
  * The component's raw opt-in proof view, before the client narrows opaque host
@@ -22,11 +24,11 @@ import { GLOBAL_CHANNEL } from "../shared.js";
  * host validator over it at its typed boundary.
  */
 type RawProofView = {
-  contactHash: string;
-  listKey: string | null;
-  source: string;
-  proof?: unknown;
   confirmedAt: number;
+  contactHash: string;
+  listKey: null | string;
+  proof?: unknown;
+  source: string;
 };
 
 /**
@@ -34,62 +36,67 @@ type RawProofView = {
  * `components.suppression`. The host's stored opt-in `proof` is opaque here
  * (`unknown`); the {@link Suppression} client narrows it at its own typed boundary.
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the emitted .d.ts; changing it waits for the next major
 export interface SuppressionComponent {
   mutations: {
+    recordOptIn: FunctionReference<
+      "mutation",
+      "internal",
+      { contactHash: string; listKey: string; proof?: unknown; source: string },
+      null
+    >;
     suppress: FunctionReference<
       "mutation",
       "internal",
-      { contactHash: string; channel: string; reason: SuppressionReason },
+      { channel: string; contactHash: string; reason: SuppressionReason },
       null
     >;
     unsuppress: FunctionReference<
       "mutation",
       "internal",
-      { contactHash: string; channel: string },
+      { channel: string; contactHash: string },
       boolean
-    >;
-    recordOptIn: FunctionReference<
-      "mutation",
-      "internal",
-      { contactHash: string; listKey: string; source: string; proof?: unknown },
-      null
     >;
   };
   queries: {
-    isSuppressed: FunctionReference<
-      "query",
-      "internal",
-      { contactHash: string; channel: string; includeFirst?: boolean },
-      SuppressionView | null
-    >;
     getOptInProof: FunctionReference<
       "query",
       "internal",
       { contactHash: string; listKey: string },
-      RawProofView | null
+      null | RawProofView
     >;
     isEligible: FunctionReference<
       "query",
       "internal",
       {
-        contactHash: string;
         channel: string;
+        contactHash: string;
         listKey: string;
         requireOptIn: boolean;
       },
       boolean
     >;
+    isSuppressed: FunctionReference<
+      "query",
+      "internal",
+      { channel: string; contactHash: string; includeFirst?: boolean },
+      null | SuppressionView
+    >;
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the emitted .d.ts; changing it waits for the next major
 interface RunQueryCtx {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- type parameter name ships in dist/client/index.d.ts; this change renames nothing there
   runQuery<Q extends FunctionReference<"query", "internal">>(
     reference: Q,
     args: FunctionArgs<Q>,
   ): Promise<FunctionReturnType<Q>>;
 }
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the emitted .d.ts; changing it waits for the next major
 interface RunMutationCtx {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- type parameter name ships in dist/client/index.d.ts; this change renames nothing there
   runMutation<M extends FunctionReference<"mutation", "internal">>(
     reference: M,
     args: FunctionArgs<M>,
@@ -164,15 +171,17 @@ export class Suppression<TProof = unknown> {
    * `ConvexError({ code: "INVALID_ARGUMENT", field })` and writes nothing, also for
    * a longer key stored by an earlier version (remove that row with `unsuppress`).
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   suppress(
     ctx: RunMutationCtx,
     contactHash: string,
     reason: SuppressionReason,
+    // eslint-disable-next-line unicorn/prevent-abbreviations -- parameter name ships in dist/client/index.d.ts; this change renames nothing there
     opts: SuppressOptions = {},
   ): Promise<null> {
     return ctx.runMutation(this.component.mutations.suppress, {
-      contactHash,
       channel: opts.channel ?? GLOBAL_CHANNEL,
+      contactHash,
       reason,
     });
   }
@@ -190,8 +199,8 @@ export class Suppression<TProof = unknown> {
     channel?: string,
   ): Promise<boolean> {
     return ctx.runMutation(this.component.mutations.unsuppress, {
-      contactHash,
       channel: channel ?? GLOBAL_CHANNEL,
+      contactHash,
     });
   }
 
@@ -204,15 +213,17 @@ export class Suppression<TProof = unknown> {
    * `firstSuppressedAt`, the first suppress of the returned entry (absent for an
    * entry stored before 0.3.0). Without it the result is unchanged.
    */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   isSuppressed(
     ctx: RunQueryCtx,
     contactHash: string,
     channel?: string,
+    // eslint-disable-next-line unicorn/prevent-abbreviations -- parameter name ships in dist/client/index.d.ts; this change renames nothing there
     opts: IsSuppressedOptions = {},
-  ): Promise<SuppressionView | null> {
+  ): Promise<null | SuppressionView> {
     return ctx.runQuery(this.component.queries.isSuppressed, {
-      contactHash,
       channel: channel ?? GLOBAL_CHANNEL,
+      contactHash,
       ...(opts.includeFirst === true ? { includeFirst: true } : {}),
     });
   }
@@ -236,13 +247,14 @@ export class Suppression<TProof = unknown> {
   async recordOptIn(
     ctx: RunMutationCtx,
     contactHash: string,
+    // eslint-disable-next-line unicorn/prevent-abbreviations -- parameter name ships in dist/client/index.d.ts; this change renames nothing there
     opts: RecordOptInOptions<TProof>,
   ): Promise<null> {
     return ctx.runMutation(this.component.mutations.recordOptIn, {
       contactHash,
       listKey: opts.listKey ?? GLOBAL_CHANNEL,
-      source: opts.source,
       proof: opts.proof === undefined ? undefined : this.parse(opts.proof),
+      source: opts.source,
     });
   }
 
@@ -255,23 +267,26 @@ export class Suppression<TProof = unknown> {
     ctx: RunQueryCtx,
     contactHash: string,
     listKey?: string,
-  ): Promise<OptInProofView<TProof> | null> {
+  ): Promise<null | OptInProofView<TProof>> {
     const raw = await ctx.runQuery(this.component.queries.getOptInProof, {
       contactHash,
       listKey: listKey ?? GLOBAL_CHANNEL,
     });
     if (raw === null) {
+      // eslint-disable-next-line unicorn/no-null -- the published getOptInProof returns null when no proof is recorded
       return null;
     }
+    const proof = this.parse(raw.proof);
     return {
+      confirmedAt: raw.confirmedAt,
       contactHash: raw.contactHash,
       listKey: raw.listKey,
+      ...(proof === undefined ? {} : { proof }),
       source: raw.source,
-      proof: this.parse(raw.proof),
-      confirmedAt: raw.confirmedAt,
     };
   }
 
+  // eslint-disable-next-line write-good-comments/write-good-comments -- this TSDoc ships in the published .d.ts, whose text this change keeps as is
   /**
    * The send gate: `true` when the contact may be contacted — NOT suppressed on
    * `opts.channel` (global or channel-specific) and, when `opts.requireOptIn` is
@@ -281,25 +296,26 @@ export class Suppression<TProof = unknown> {
   isEligible(
     ctx: RunQueryCtx,
     contactHash: string,
+    // eslint-disable-next-line unicorn/prevent-abbreviations -- parameter name ships in dist/client/index.d.ts; this change renames nothing there
     opts: IsEligibleOptions = {},
   ): Promise<boolean> {
     return ctx.runQuery(this.component.queries.isEligible, {
-      contactHash,
       channel: opts.channel ?? GLOBAL_CHANNEL,
+      contactHash,
       listKey: opts.listKey ?? GLOBAL_CHANNEL,
       requireOptIn: opts.requireOptIn ?? false,
     });
   }
 }
 
-export type {
-  IsEligibleOptions,
-  IsSuppressedOptions,
-  OptInProofView,
-  Parser,
-  RecordOptInOptions,
-  SuppressionOptions,
-  SuppressionReason,
-  SuppressionView,
-  SuppressOptions,
-};
+export {
+  type IsEligibleOptions,
+  type IsSuppressedOptions,
+  type OptInProofView,
+  type Parser,
+  type RecordOptInOptions,
+  type SuppressionOptions,
+  type SuppressionReason,
+  type SuppressionView,
+  type SuppressOptions,
+} from "./types.js";

@@ -5,8 +5,10 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
+/** @type {[{ files: { path: string }[] }]} */
 const [pack] = JSON.parse(
   execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
     encoding: "utf8",
@@ -15,7 +17,7 @@ const [pack] = JSON.parse(
 );
 const packed = new Set(pack.files.map((file) => file.path));
 
-const docs = readdirSync("docs")
+const documentation = readdirSync("docs")
   .filter((name) => name.endsWith(".md"))
   .map((name) => `docs/${name}`);
 const required = [
@@ -26,7 +28,7 @@ const required = [
   "llms.txt",
   "src/client/index.ts",
   "src/test.ts",
-  ...docs,
+  ...documentation,
 ];
 const forbidden =
   /(?:^|\/)(?:AGENTS|CLAUDE|CONTRIBUTING|ROADMAP|RELEASING|RELEASE_NOTES|ANALYSIS)\.md$|^(?:\.claude|\.github|example|scripts|tests?|coverage|specs?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;

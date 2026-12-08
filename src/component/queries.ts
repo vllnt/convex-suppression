@@ -1,25 +1,31 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server.js";
+
 import { GLOBAL_CHANNEL } from "../shared.js";
-import { optInProofView, suppressionView } from "./validators.js";
+
 import type { Doc } from "./_generated/dataModel.js";
+import { query, type QueryCtx } from "./_generated/server.js";
+import { optInProofView, suppressionView } from "./validators.js";
 
 /**
  * Project a stored suppression row to its public view (drops internal fields).
  * The first-suppress fields are added only on request and only when stored, so a
- * caller that does not ask gets exactly the four fields earlier versions returned.
+ * caller that does not ask gets the same four fields earlier versions returned.
  */
 function view(row: Doc<"suppressions">, includeFirst: boolean) {
   const base = {
-    contactHash: row.contactHash,
     channel: row.channel === GLOBAL_CHANNEL ? null : row.channel,
-    reason: row.reason,
+    contactHash: row.contactHash,
     createdAt: row.createdAt,
+    reason: row.reason,
   };
   if (!includeFirst || row.firstSuppressedAt === undefined) {
     return base;
   }
-  return { ...base, firstReason: row.firstReason, firstSuppressedAt: row.firstSuppressedAt };
+  return {
+    ...base,
+    firstReason: row.firstReason,
+    firstSuppressedAt: row.firstSuppressedAt,
+  };
 }
 
 /**
@@ -35,11 +41,10 @@ function view(row: Doc<"suppressions">, includeFirst: boolean) {
  */
 export const isSuppressed = query({
   args: {
-    contactHash: v.string(),
     channel: v.string(),
+    contactHash: v.string(),
     includeFirst: v.optional(v.boolean()),
   },
-  returns: v.union(v.null(), suppressionView),
   handler: async (ctx, args) => {
     const includeFirst = args.includeFirst === true;
     const globalRow = await ctx.db
@@ -62,6 +67,7 @@ export const isSuppressed = query({
       .unique();
     return channelRow === null ? null : view(channelRow, includeFirst);
   },
+  returns: v.union(v.null(), suppressionView),
 });
 
 /**
@@ -71,7 +77,6 @@ export const isSuppressed = query({
  */
 export const getOptInProof = query({
   args: { contactHash: v.string(), listKey: v.string() },
-  returns: v.union(v.null(), optInProofView),
   handler: async (ctx, args) => {
     const row = await ctx.db
       .query("optInProofs")
@@ -83,32 +88,47 @@ export const getOptInProof = query({
       return null;
     }
     return {
+      confirmedAt: row.confirmedAt,
       contactHash: row.contactHash,
       listKey: row.listKey === GLOBAL_CHANNEL ? null : row.listKey,
-      source: row.source,
       proof: row.proof,
-      confirmedAt: row.confirmedAt,
+      source: row.source,
     };
   },
+  returns: v.union(v.null(), optInProofView),
 });
+
+/** Whether a suppression row exists for `contactHash` on `channel` itself. */
+async function suppressedOn(
+  ctx: QueryCtx,
+  contactHash: string,
+  channel: string,
+): Promise<boolean> {
+  const row = await ctx.db
+    .query("suppressions")
+    .withIndex("by_hash_channel", (q) =>
+      q.eq("contactHash", contactHash).eq("channel", channel),
+    )
+    .unique();
+  return row !== null;
+}
 
 /**
  * The send gate: `true` when the contact may be contacted. A contact is eligible
- * when it is NOT suppressed on `channel` (global or channel-specific) and — when
+ * when NOT suppressed on `channel` (global or channel-specific) and — when
  * `requireOptIn` is set — has a recorded opt-in proof for `listKey`. This is the
  * single call a sender makes before every send: `¬suppressed [∧ confirmed]`.
- * Suppression always blocks; the opt-in requirement is opt-in per call (marketing
+ * Suppression always blocks; the opt-in check is chosen per call (marketing
  * mail sets it; a transactional send may not). An empty `contactHash` or
  * `channel` answers `false` (fail closed).
  */
 export const isEligible = query({
   args: {
-    contactHash: v.string(),
     channel: v.string(),
+    contactHash: v.string(),
     listKey: v.string(),
     requireOptIn: v.boolean(),
   },
-  returns: v.boolean(),
   handler: async (ctx, args) => {
     // Fail closed: an empty key can never match a suppression row, so answering
     // "eligible" for it would be a silent fail-open. Reactive callers may pass
@@ -116,25 +136,14 @@ export const isEligible = query({
     if (args.contactHash === "" || args.channel === "") {
       return false;
     }
-    const globalRow = await ctx.db
-      .query("suppressions")
-      .withIndex("by_hash_channel", (q) =>
-        q.eq("contactHash", args.contactHash).eq("channel", GLOBAL_CHANNEL),
-      )
-      .unique();
-    if (globalRow !== null) {
+    if (await suppressedOn(ctx, args.contactHash, GLOBAL_CHANNEL)) {
       return false;
     }
-    if (args.channel !== GLOBAL_CHANNEL) {
-      const channelRow = await ctx.db
-        .query("suppressions")
-        .withIndex("by_hash_channel", (q) =>
-          q.eq("contactHash", args.contactHash).eq("channel", args.channel),
-        )
-        .unique();
-      if (channelRow !== null) {
-        return false;
-      }
+    if (
+      args.channel !== GLOBAL_CHANNEL &&
+      (await suppressedOn(ctx, args.contactHash, args.channel))
+    ) {
+      return false;
     }
     if (args.requireOptIn) {
       const proof = await ctx.db
@@ -149,4 +158,5 @@ export const isEligible = query({
     }
     return true;
   },
+  returns: v.boolean(),
 });
