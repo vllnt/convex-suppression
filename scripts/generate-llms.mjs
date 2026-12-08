@@ -1,3 +1,4 @@
+import console from "node:console";
 import { existsSync, readFileSync } from "node:fs";
 
 // Keep the legacy command as a read-only check of the maintained discovery index.
@@ -12,13 +13,14 @@ if (!index.includes("(https://oss.vllnt.com/llms.txt)")) {
     "llms.txt must link the ecosystem index https://oss.vllnt.com/llms.txt",
   );
 }
-for (const [, target] of index.matchAll(/\]\(([^)]+)\)/g)) {
-  if (/^(?:https?:|#)/.test(target)) continue;
-  if (!target.startsWith("./")) {
-    throw new Error(`llms.txt local link must start with ./: ${target}`);
-  }
-  if (!existsSync(target.split("#")[0])) {
-    throw new Error(`Missing llms.txt link target: ${target}`);
-  }
-}
-console.log("Validated maintained llms.txt (no files generated)");
+Array.from(index.matchAll(/\]\(([^)]+)\)/g), ([, target]) => String(target))
+  .filter((target) => !/^(?:https?:|#)/.test(target))
+  .forEach((target) => {
+    if (!target.startsWith("./")) {
+      throw new Error(`llms.txt local link must start with ./: ${target}`);
+    }
+    if (!existsSync(target.replace(/#.*/su, ""))) {
+      throw new Error(`Missing llms.txt link target: ${target}`);
+    }
+  });
+console.info("Validated maintained llms.txt (no files generated)");

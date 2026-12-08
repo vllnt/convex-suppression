@@ -231,8 +231,12 @@ function checkTop(readme, packageName) {
   });
 }
 
-/** Every block tagged; README and docs/ `ts` blocks complete and placed by path. @param {Record<string, string>} texts */
-function checkCode(texts) {
+/**
+ * Every block tagged, and no README or docs/ example tagged with a TypeScript
+ * or JavaScript tag other than `ts`. Returns the README and docs/ entries.
+ * @param {Record<string, string>} texts
+ */
+function checkTags(texts) {
   Object.entries(texts).forEach(([file, text]) => {
     codeBlocks(text).forEach((block) => {
       assert.ok(block.lang, `${file}:${String(block.line)} has no language`);
@@ -241,8 +245,8 @@ function checkCode(texts) {
   const compiled = Object.entries(texts).filter(
     ([file]) => file === "README.md" || file.startsWith("docs/"),
   );
-  // Only `ts` blocks are compiled, so another TypeScript or JavaScript tag
-  // would silently skip the type-check.
+  // `ts` blocks alone are compiled, so another TypeScript or JavaScript tag
+  // would skip the type-check without any error.
   const unchecked = /^(?:typescript|tsx|mts|cts|js|javascript|jsx|mjs|cjs)$/iu;
   compiled.forEach(([file, text]) => {
     codeBlocks(text).forEach((block) => {
@@ -253,7 +257,12 @@ function checkCode(texts) {
       );
     });
   });
-  return compiled.flatMap(([file, text]) =>
+  return compiled;
+}
+
+/** Every block tagged; README and docs/ `ts` blocks complete and placed by path. @param {Record<string, string>} texts */
+function checkCode(texts) {
+  return checkTags(texts).flatMap(([file, text]) =>
     codeBlocks(text)
       .filter((block) => block.lang === "ts")
       .map((block) => {
@@ -475,7 +484,7 @@ function checkIdentity(texts, parts, metadata) {
   const title = readme.indexOf("\n");
   const intro = readme
     .slice(title, readme.indexOf("\n## ", title))
-    .replace(
+    .replaceAll(
       /!\[[^\]]*\]\(https:\/\/raw\.githubusercontent\.com\/vllnt\/[^)]+\/\.github\/assets\/thumbnail\.png\)/g,
       "",
     )
@@ -505,6 +514,13 @@ function readTexts(installed) {
   );
 }
 
+/** The table rows (`|` lines) of a Markdown section body. @param {string} body */
+const tableRows = (body) =>
+  body
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .join("\n");
+
 /**
  * Checks README.md, llms.txt and docs/ of an installed package and returns
  * the README `ts` blocks for the caller to compile and run.
@@ -528,18 +544,12 @@ export function checkDocumentation(installed, consumer) {
   checkLinks(installed, texts);
   checkApi(consumer, metadata, {
     headings: anchors(reference),
-    table: section(parts, "API")
-      .body.split("\n")
-      .filter((line) => line.startsWith("|"))
-      .join("\n"),
+    table: tableRows(section(parts, "API").body),
   });
   // Codes must sit in a table row, not only in prose around the table.
   checkErrorCodes(
     installed,
-    section(parts, "Errors and fixes")
-      .body.split("\n")
-      .filter((line) => line.startsWith("|"))
-      .join("\n"),
+    tableRows(section(parts, "Errors and fixes").body),
     reference,
   );
   checkLlms(String(texts["llms.txt"]), name);
