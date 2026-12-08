@@ -277,12 +277,13 @@ export class Suppression<TProof = unknown> {
       return null;
     }
     const proof = this.parse(raw.proof);
+    // Key order is runtime behavior (Object.keys, JSON): the spread keeps it as on main.
     return {
-      confirmedAt: raw.confirmedAt,
       contactHash: raw.contactHash,
       listKey: raw.listKey,
-      ...(proof === undefined ? {} : { proof }),
       source: raw.source,
+      ...(proof === undefined ? {} : { proof }),
+      confirmedAt: raw.confirmedAt,
     };
   }
 

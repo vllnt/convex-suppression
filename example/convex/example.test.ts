@@ -1064,3 +1064,24 @@ describe("suppression — proofValidator contract", () => {
     ).rejects.toThrow(/invalid proof/);
   });
 });
+
+test("getOptInProof keeps its key order (runtime behavior)", async () => {
+  const t = setup();
+  const dnc = new Suppression(components.suppression);
+  const keys = await t.run(async (ctx) => {
+    await dnc.recordOptIn(ctx, "h", {
+      listKey: "news",
+      proof: { ip: "1.1.1.1" },
+      source: "form",
+    });
+    const view = await dnc.getOptInProof(ctx, "h", "news");
+    return view === null ? [] : Object.keys(view);
+  });
+  expect(keys).toEqual([
+    "contactHash",
+    "listKey",
+    "source",
+    "proof",
+    "confirmedAt",
+  ]);
+});
